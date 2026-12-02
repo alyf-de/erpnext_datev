@@ -17,7 +17,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v3
         with:
+<<<<<<< HEAD
           node-version: "lts/*"
+=======
+          node-version: "24"
+          check-latest: true
+>>>>>>> b40a5b2 (ci: add linter and server test workflows (#47))
       - name: Setup dependencies
         run: |
           npm install @semantic-release/git @semantic-release/exec --no-save

@@ -20,161 +20,137 @@ from erpnext_datev.utils.datev_constants import (
 )
 from erpnext_datev.utils.datev_csv import get_datev_csv, zip_and_download
 
+# DATEV defines the column names. They are not translated and also serve as labels.
 COLUMNS = [
 	{
-		"label": "Umsatz (ohne Soll/Haben-Kz)",
 		"fieldname": "Umsatz (ohne Soll/Haben-Kz)",
 		"fieldtype": "Currency",
 		"options": "currency",
 		"width": 100,
 	},
 	{
-		"label": "currency",
 		"fieldname": "currency",
 		"fieldtype": "Data",
 		"hidden": 1,
 	},
 	{
-		"label": "Soll/Haben-Kennzeichen",
 		"fieldname": "Soll/Haben-Kennzeichen",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "WKZ Umsatz",
 		"fieldname": "WKZ Umsatz",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "Kurs",
 		"fieldname": "Kurs",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "Basis-Umsatz",
 		"fieldname": "Basis-Umsatz",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "WKZ Basis-Umsatz",
 		"fieldname": "WKZ Basis-Umsatz",
 		"fieldtype": "Data",
 		"width": 100,
 	},
-	{"label": "Konto", "fieldname": "Konto", "fieldtype": "Data", "width": 100},
+	{"fieldname": "Konto", "fieldtype": "Data", "width": 100},
 	{
-		"label": "Gegenkonto (ohne BU-Schlüssel)",
 		"fieldname": "Gegenkonto (ohne BU-Schlüssel)",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "BU-Schlüssel",
 		"fieldname": "BU-Schlüssel",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "Belegdatum",
 		"fieldname": "Belegdatum",
 		"fieldtype": "Date",
 		"width": 100,
 	},
 	{
-		"label": "Belegfeld 1",
 		"fieldname": "Belegfeld 1",
 		"fieldtype": "Data",
 		"width": 150,
 	},
 	{
-		"label": "Buchungstext",
 		"fieldname": "Buchungstext",
 		"fieldtype": "Text",
 		"width": 300,
 	},
 	{
-		"label": "Beleginfo - Art 1",
 		"fieldname": "Beleginfo - Art 1",
 		"fieldtype": "Link",
 		"options": "DocType",
 		"width": 100,
 	},
 	{
-		"label": "Beleginfo - Inhalt 1",
 		"fieldname": "Beleginfo - Inhalt 1",
 		"fieldtype": "Dynamic Link",
 		"options": "Beleginfo - Art 1",
 		"width": 150,
 	},
 	{
-		"label": "Beleginfo - Art 2",
 		"fieldname": "Beleginfo - Art 2",
 		"fieldtype": "Link",
 		"options": "DocType",
 		"width": 100,
 	},
 	{
-		"label": "Beleginfo - Inhalt 2",
 		"fieldname": "Beleginfo - Inhalt 2",
 		"fieldtype": "Dynamic Link",
 		"options": "Beleginfo - Art 2",
 		"width": 150,
 	},
 	{
-		"label": "Beleginfo - Art 3",
 		"fieldname": "Beleginfo - Art 3",
 		"fieldtype": "Link",
 		"options": "DocType",
 		"width": 100,
 	},
 	{
-		"label": "Beleginfo - Inhalt 3",
 		"fieldname": "Beleginfo - Inhalt 3",
 		"fieldtype": "Dynamic Link",
 		"options": "Beleginfo - Art 3",
 		"width": 150,
 	},
 	{
-		"label": "Beleginfo - Art 4",
 		"fieldname": "Beleginfo - Art 4",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "Beleginfo - Inhalt 4",
 		"fieldname": "Beleginfo - Inhalt 4",
 		"fieldtype": "Data",
 		"width": 150,
 	},
 	{
-		"label": "Beleginfo - Art 5",
 		"fieldname": "Beleginfo - Art 5",
 		"fieldtype": "Data",
 		"width": 150,
 	},
 	{
-		"label": "Beleginfo - Inhalt 5",
 		"fieldname": "Beleginfo - Inhalt 5",
 		"fieldtype": "Data",
 		"width": 100,
 	},
 	{
-		"label": "Beleginfo - Art 6",
 		"fieldname": "Beleginfo - Art 6",
 		"fieldtype": "Data",
 		"width": 150,
 	},
 	{
-		"label": "Beleginfo - Inhalt 6",
 		"fieldname": "Beleginfo - Inhalt 6",
 		"fieldtype": "Date",
 		"width": 100,
 	},
 	{
-		"label": "Fälligkeit",
 		"fieldname": "Fälligkeit",
 		"fieldtype": "Date",
 		"width": 100,
@@ -194,7 +170,9 @@ def execute(filters=None):
 		filters.update({"against_account": temp, "opening_account": opening or temp})
 		data = get_transactions(filters)
 
-	return COLUMNS, data
+	columns = [{**column, "label": column["fieldname"]} for column in COLUMNS]
+
+	return columns, data
 
 
 def validate(filters):
@@ -251,7 +229,7 @@ def get_transactions(filters):
 
 	if not only_voucher_type or only_voucher_type not in type_map:
 		# generic query method for all other voucher types
-		filters["exclude_voucher_types"] = type_map.keys()
+		filters["exclude_voucher_types"] = tuple(type_map)
 		transactions.extend(run(params_method=get_generic_params, filters=filters))
 
 	return sorted(transactions, key=lambda row: row["Belegdatum"])
@@ -351,8 +329,7 @@ def get_generic_params(filters):
 
 	if filters.get("exclude_voucher_types"):
 		# exclude voucher types that are queried by a dedicated method
-		exclude = "({})".format(", ".join("'{}'".format(key) for key in filters.get("exclude_voucher_types")))
-		extra_filters = "AND gl.voucher_type NOT IN {}".format(exclude)
+		extra_filters = "AND gl.voucher_type NOT IN %(exclude_voucher_types)s"
 
 	# if voucher type filter is set, allow only this type
 	if filters.get("voucher_type"):
@@ -378,6 +355,8 @@ def run_query(filters, extra_fields, extra_joins, extra_filters):
 		AND ROUND(gl.debit_in_transaction_currency + gl.credit_in_transaction_currency, 2) != 0
 	)"""
 
+	# The formatted parts are static SQL fragments from this module. Values are passed as parameters.
+	# nosemgrep: frappe-sql-format-injection
 	query = """
 		SELECT
 
@@ -646,7 +625,13 @@ def download_datev_csv(filters):
 
 	validate(filters)
 
+<<<<<<< HEAD
 	frappe.has_permission("Company", doc=filters.get("company"), throw=True)
+=======
+	company = filters.get("company")
+	company_doc = frappe.get_doc("Company", company)
+	company_doc.check_permission()  # user should not be restricted from accessing the company
+>>>>>>> b40a5b2 (ci: add linter and server test workflows (#47))
 
 	company = filters.get("company")
 	fiscal_year = get_fiscal_year(date=filters.get("from_date"), company=company)

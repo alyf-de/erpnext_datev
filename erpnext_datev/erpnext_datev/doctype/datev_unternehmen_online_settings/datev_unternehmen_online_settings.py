@@ -27,7 +27,7 @@ class DATEVUnternehmenOnlineSettings(Document):
 				frappe.clear_messages()
 				frappe.throw(
 					_("Row #{0}: invalid filters for <b>{1}</b>: {2}").format(
-						voucher_config.idx, _(voucher_config.voucher_type), e
+						voucher_config.idx, _(voucher_config.voucher_type), str(e)
 					)
 				)
 
