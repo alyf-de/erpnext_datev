@@ -375,35 +375,39 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 	filters -- dict of filters to be passed to the sql query
 	as_dict -- return as list of dicts [0,1]
 	"""
+	# A row without an amount in transaction currency (for example, an exchange
+	# gain or loss) is exported in company currency.
+	is_foreign_currency = """(
+		gl.transaction_currency != company.default_currency
+		AND ROUND(gl.debit_in_transaction_currency + gl.credit_in_transaction_currency, 2) != 0
+	)"""
+
 	query = """
 		SELECT
 
 			/* either debit or credit amount; always positive */
-			/* Fallback: debit_in_transaction_currency -> debit -> credit_in_transaction_currency -> credit */
 			CASE
-				WHEN ROUND(gl.debit_in_transaction_currency, 2) != 0 THEN ROUND(gl.debit_in_transaction_currency, 2)
-				WHEN ROUND(gl.debit, 2) != 0 THEN ROUND(gl.debit, 2)
-				WHEN ROUND(gl.credit_in_transaction_currency, 2) != 0 THEN ROUND(gl.credit_in_transaction_currency, 2)
-				ELSE ROUND(gl.credit, 2)
+				WHEN {is_foreign_currency} THEN
+					case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit_in_transaction_currency, 2) else ROUND(gl.debit_in_transaction_currency, 2) end
+				ELSE
+					case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit, 2) else ROUND(gl.debit, 2) end
 			END as 'Umsatz (ohne Soll/Haben-Kz)',
 
-			/* Currency: transaction_currency with fallback to company default_currency */
-			COALESCE(NULLIF(gl.transaction_currency, ''), company.default_currency) as 'currency',
+			/* currency of the amount above, used by the report only */
+			CASE WHEN {is_foreign_currency} THEN gl.transaction_currency ELSE company.default_currency END as 'currency',
 
 			/* 'H' when credit, 'S' when debit */
 			case ROUND(gl.debit, 2) when 0 then 'H' else 'S' end as 'Soll/Haben-Kennzeichen',
 
-			/* WKZ Währungskennzeichen (only when transaction currency differs from company currency) */
-			CASE WHEN gl.transaction_currency != company.default_currency THEN LEFT(gl.transaction_currency, 3) ELSE '' END as 'WKZ Umsatz',
+			/* WKZ Umsatz, Kurs, Basis-Umsatz and WKZ Basis-Umsatz are filled for foreign currency only */
+			CASE WHEN {is_foreign_currency} THEN gl.transaction_currency ELSE '' END as 'WKZ Umsatz',
 
 			/* Kurs: DATEV expects transaction currency per company currency, ERPNext stores the inverse */
-			CASE WHEN gl.transaction_currency != company.default_currency THEN ROUND(1 / gl.transaction_exchange_rate, 6) ELSE NULL END as 'Kurs',
+			CASE WHEN {is_foreign_currency} THEN ROUND(1 / gl.transaction_exchange_rate, 6) ELSE NULL END as 'Kurs',
 
-			/* Basis-Umsatz (only when transaction currency differs from company currency) */
-			CASE WHEN gl.transaction_currency != company.default_currency THEN case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit, 2) else ROUND(gl.debit, 2) end ELSE NULL END as 'Basis-Umsatz',
+			CASE WHEN {is_foreign_currency} THEN case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit, 2) else ROUND(gl.debit, 2) end ELSE NULL END as 'Basis-Umsatz',
 
-			/* WKZ Basis-Umsatz (company currency; only when transaction currency differs) */
-			CASE WHEN gl.transaction_currency != company.default_currency THEN LEFT(company.default_currency, 3) ELSE '' END as 'WKZ Basis-Umsatz',
+			CASE WHEN {is_foreign_currency} THEN company.default_currency ELSE '' END as 'WKZ Basis-Umsatz',
 
 			/* account number or, if empty, party account number */
 			acc.account_number as 'Konto',
@@ -450,8 +454,11 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 
 		{extra_filters}
 
-		ORDER BY gl.posting_date, gl.voucher_no""".format(  # Belegdatum is now gl.posting_date
-		extra_fields=extra_fields, extra_joins=extra_joins, extra_filters=extra_filters
+		ORDER BY gl.posting_date, gl.voucher_no""".format(
+		is_foreign_currency=is_foreign_currency,
+		extra_fields=extra_fields,
+		extra_joins=extra_joins,
+		extra_filters=extra_filters,
 	)
 
 	gl_entries = frappe.db.sql(query, filters, as_dict=as_dict)

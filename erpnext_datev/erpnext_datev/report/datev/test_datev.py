@@ -264,11 +264,11 @@ class TestDatev(TestCase):
 		self.assertTrue(is_subset(get_suppliers, DebtorsCreditors.COLUMNS))
 		self.assertTrue(is_subset(get_account_names, AccountNames.COLUMNS))
 
-	def test_foreign_currency(self):
+	def make_usd_invoice(self):
 		income_account = frappe.db.get_value(
 			"Account", {"account_number": "4200", "company": self.company.name}, "name"
 		)
-		si = create_sales_invoice(
+		return create_sales_invoice(
 			company=self.company.name,
 			customer=self.customer.name,
 			currency="USD",
@@ -282,6 +282,9 @@ class TestDatev(TestCase):
 			rate=100,
 		)
 
+	def test_foreign_currency(self):
+		si = self.make_usd_invoice()
+
 		rows = [row for row in get_transactions(self.filters) if row["Belegfeld 1"] == si.name]
 		self.assertEqual(len(rows), 2)
 		for row in rows:
@@ -291,6 +294,25 @@ class TestDatev(TestCase):
 			self.assertEqual(row["Kurs"], 2)
 			self.assertEqual(row["Basis-Umsatz"], 50)
 			self.assertEqual(row["WKZ Basis-Umsatz"], "EUR")
+
+	def test_row_without_amount_in_transaction_currency(self):
+		"""For example, an exchange gain or loss. It must not be labelled as foreign currency."""
+		si = self.make_usd_invoice()
+		frappe.db.set_value(
+			"GL Entry",
+			{"voucher_no": si.name},
+			{"debit_in_transaction_currency": 0, "credit_in_transaction_currency": 0},
+		)
+
+		rows = [row for row in get_transactions(self.filters) if row["Belegfeld 1"] == si.name]
+		self.assertEqual(len(rows), 2)
+		for row in rows:
+			self.assertEqual(row["Umsatz (ohne Soll/Haben-Kz)"], 50)
+			self.assertEqual(row["currency"], "EUR")
+			self.assertEqual(row["WKZ Umsatz"], "")
+			self.assertIsNone(row["Kurs"])
+			self.assertIsNone(row["Basis-Umsatz"])
+			self.assertEqual(row["WKZ Basis-Umsatz"], "")
 
 	def test_header(self):
 		self.assertTrue(Transactions.DATA_CATEGORY in get_header(self.filters, Transactions))
