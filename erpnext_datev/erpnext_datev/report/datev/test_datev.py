@@ -55,24 +55,19 @@ def make_company(company_name, abbr):
 
 
 def setup_fiscal_year():
-	fiscal_year = None
 	year = cstr(now_datetime().year)
-	if not frappe.db.get_value("Fiscal Year", {"year": year}, "name"):
-		try:
-			fiscal_year = frappe.get_doc(
-				{
-					"doctype": "Fiscal Year",
-					"year": year,
-					"year_start_date": f"{year}-01-01",
-					"year_end_date": f"{year}-12-31",
-				}
-			)
-			fiscal_year.insert()
-		except frappe.NameError:
-			pass
+	if frappe.db.exists("Fiscal Year", {"year": year}):
+		return
 
-	if fiscal_year:
-		fiscal_year.set_as_default()
+	fiscal_year = frappe.get_doc(
+		{
+			"doctype": "Fiscal Year",
+			"year": year,
+			"year_start_date": f"{year}-01-01",
+			"year_end_date": f"{year}-12-31",
+		}
+	)
+	fiscal_year.insert()
 
 
 def make_customer_with_account(customer_name, company):
