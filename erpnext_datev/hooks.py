@@ -131,7 +131,7 @@ doc_events = {
 # Testing
 # -------
 
-# before_tests = "erpnext_datev.install.before_tests"
+before_tests = "erpnext.setup.utils.before_tests"
 
 # Overriding Methods
 # ------------------------------
