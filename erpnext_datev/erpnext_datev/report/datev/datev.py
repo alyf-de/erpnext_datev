@@ -192,7 +192,7 @@ def execute(filters=None):
 			["temporary_against_account_number", "opening_against_account_number"],
 		)
 		filters.update({"against_account": temp, "opening_account": opening or temp})
-		data = get_transactions(filters, as_dict=0)
+		data = get_transactions(filters)
 
 	return COLUMNS, data
 
@@ -228,17 +228,10 @@ def validate_fiscal_year(from_date, to_date, company):
 		frappe.throw(_("Dates {} and {} are not in the same fiscal year.").format(from_date, to_date))
 
 
-def get_transactions(filters, as_dict=1):
+def get_transactions(filters):
 	def run(params_method, filters):
 		extra_fields, extra_joins, extra_filters = params_method(filters)
-		# Always fetch dicts so merge/sort can use field names; convert later if needed.
-		return run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1)
-
-	def sort_by(row):
-		belegdatum = row["Belegdatum"]
-		if belegdatum is None:
-			return "9999-12-31"
-		return str(belegdatum)
+		return run_query(filters, extra_fields, extra_joins, extra_filters)
 
 	type_map = {
 		# specific query methods for some voucher types
@@ -261,11 +254,7 @@ def get_transactions(filters, as_dict=1):
 		filters["exclude_voucher_types"] = type_map.keys()
 		transactions.extend(run(params_method=get_generic_params, filters=filters))
 
-	transactions = sorted(transactions, key=sort_by)
-	if as_dict:
-		return transactions
-
-	return [list(row.values()) for row in transactions]
+	return sorted(transactions, key=lambda row: row["Belegdatum"])
 
 
 def get_payment_entry_params(filters):
@@ -362,7 +351,7 @@ def get_generic_params(filters):
 	return extra_fields, extra_joins, extra_filters
 
 
-def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
+def run_query(filters, extra_fields, extra_joins, extra_filters):
 	"""
 	Get a list of accounting entries.
 
@@ -371,7 +360,6 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 
 	Arguments:
 	filters -- dict of filters to be passed to the sql query
-	as_dict -- return as list of dicts [0,1]
 	"""
 	# A row without an amount in transaction currency (for example, an exchange
 	# gain or loss) is exported in company currency.
@@ -459,7 +447,7 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 		extra_filters=extra_filters,
 	)
 
-	gl_entries = frappe.db.sql(query, filters, as_dict=as_dict)
+	gl_entries = frappe.db.sql(query, filters, as_dict=1)
 
 	return gl_entries
 
