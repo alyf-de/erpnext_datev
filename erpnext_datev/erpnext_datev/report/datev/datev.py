@@ -40,7 +40,7 @@ COLUMNS = [
 		"fieldtype": "Data",
 		"width": 100,
 	},
-	{	
+	{
 		"label": "WKZ Umsatz",
 		"fieldname": "WKZ Umsatz",
 		"fieldtype": "Data",
@@ -64,12 +64,7 @@ COLUMNS = [
 		"fieldtype": "Data",
 		"width": 100,
 	},
-	{
-		"label": "Konto", 
-		"fieldname": "Konto",
-		"fieldtype": "Data",
-		"width": 100
-	},
+	{"label": "Konto", "fieldname": "Konto", "fieldtype": "Data", "width": 100},
 	{
 		"label": "Gegenkonto (ohne BU-Schlüssel)",
 		"fieldname": "Gegenkonto (ohne BU-Schlüssel)",
@@ -385,7 +380,7 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 
 			/* either debit or credit amount; always positive */
 			/* Fallback: debit_in_transaction_currency -> debit -> credit_in_transaction_currency -> credit */
-			CASE 
+			CASE
 				WHEN ROUND(gl.debit_in_transaction_currency, 2) != 0 THEN ROUND(gl.debit_in_transaction_currency, 2)
 				WHEN ROUND(gl.debit, 2) != 0 THEN ROUND(gl.debit, 2)
 				WHEN ROUND(gl.credit_in_transaction_currency, 2) != 0 THEN ROUND(gl.credit_in_transaction_currency, 2)
@@ -455,7 +450,7 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 
 		{extra_filters}
 
-		ORDER BY gl.posting_date, gl.voucher_no""".format( # Belegdatum is now gl.posting_date
+		ORDER BY gl.posting_date, gl.voucher_no""".format(  # Belegdatum is now gl.posting_date
 		extra_fields=extra_fields, extra_joins=extra_joins, extra_filters=extra_filters
 	)
 
@@ -617,7 +612,7 @@ def get_account_names(filters):
 
 
 def translate_beleginfo_art(transactions):
-	"""Translate DocType/party type values in Beleginfo - Art 1–6 for CSV export."""
+	"""Translate DocType/party type values in Beleginfo - Art 1-6 for CSV export."""
 	beleginfo_art_cols = [
 		"Beleginfo - Art 1",
 		"Beleginfo - Art 2",
