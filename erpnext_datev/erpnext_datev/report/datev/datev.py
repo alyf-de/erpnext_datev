@@ -419,11 +419,11 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 			gl.posting_date as 'Belegdatum',
 			LEFT(gl.voucher_no, 36) as 'Belegfeld 1',
 			REPLACE(LEFT(gl.remarks, 60), '\n', ' ') as 'Buchungstext',
-			LEFT(gl.voucher_type, 20) as 'Beleginfo - Art 1',
+			gl.voucher_type as 'Beleginfo - Art 1',
 			LEFT(gl.voucher_no, 210) as 'Beleginfo - Inhalt 1',
-			LEFT(gl.against_voucher_type, 20) as 'Beleginfo - Art 2',
+			gl.against_voucher_type as 'Beleginfo - Art 2',
 			LEFT(gl.against_voucher, 210) as 'Beleginfo - Inhalt 2',
-			LEFT(gl.party_type, 20) as 'Beleginfo - Art 3',
+			gl.party_type as 'Beleginfo - Art 3',
 			LEFT(gl.party, 210) as 'Beleginfo - Inhalt 3',
 			case gl.party_type when 'Customer' then 'Debitorennummer' when 'Supplier' then 'Kreditorennummer' else NULL end as 'Beleginfo - Art 4',
 			LEFT(par.debtor_creditor_number, 210) as 'Beleginfo - Inhalt 4'
@@ -617,20 +617,13 @@ def get_account_names(filters):
 
 
 def translate_beleginfo_art(transactions):
-	"""Translate DocType/party type values in Beleginfo - Art 1-6 for CSV export."""
-	beleginfo_art_cols = [
-		"Beleginfo - Art 1",
-		"Beleginfo - Art 2",
-		"Beleginfo - Art 3",
-		"Beleginfo - Art 4",
-		"Beleginfo - Art 5",
-		"Beleginfo - Art 6",
-	]
+	"""Translate the values of Beleginfo - Art 1-6 and cut them to the 20 characters DATEV allows."""
 	for row in transactions:
-		for col in beleginfo_art_cols:
-			val = row.get(col)
-			if val is not None and str(val).strip():
-				row[col] = _(str(val).strip())
+		for i in range(1, 7):
+			column = f"Beleginfo - Art {i}"
+			if row[column]:
+				row[column] = _(row[column])[:20]
+
 	return transactions
 
 

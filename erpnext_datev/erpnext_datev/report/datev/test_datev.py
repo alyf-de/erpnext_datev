@@ -17,6 +17,7 @@ from erpnext_datev.erpnext_datev.report.datev.datev import (
 	get_customers,
 	get_suppliers,
 	get_transactions,
+	translate_beleginfo_art,
 )
 from erpnext_datev.utils.datev_constants import (
 	AccountNames,
@@ -313,6 +314,21 @@ class TestDatev(TestCase):
 			self.assertIsNone(row["Kurs"])
 			self.assertIsNone(row["Basis-Umsatz"])
 			self.assertEqual(row["WKZ Basis-Umsatz"], "")
+
+	def test_translate_beleginfo_art(self):
+		row = {f"Beleginfo - Art {i}": None for i in range(1, 7)}
+		row["Beleginfo - Art 1"] = "Subcontracting Receipt"
+		row["Beleginfo - Art 2"] = "Sales Invoice"
+
+		with patch(
+			"erpnext_datev.erpnext_datev.report.datev.datev._",
+			{"Subcontracting Receipt": "Eingang aus Fremdvergabe", "Sales Invoice": "Ausgangsrechnung"}.get,
+		):
+			translate_beleginfo_art([row])
+
+		self.assertEqual(row["Beleginfo - Art 1"], "Eingang aus Fremdver")
+		self.assertEqual(row["Beleginfo - Art 2"], "Ausgangsrechnung")
+		self.assertIsNone(row["Beleginfo - Art 3"])
 
 	def test_header(self):
 		self.assertTrue(Transactions.DATA_CATEGORY in get_header(self.filters, Transactions))
