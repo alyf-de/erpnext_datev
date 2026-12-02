@@ -186,6 +186,11 @@ TRANSACTION_COLUMNS = [
 	"Steuersatz",
 	# Beispiel: DE für Deutschland
 	"Land",
+	"Abrechnungsreferenz",
+	"BVV-Position (Betriebsvermögensvergleich)",
+	"EU-Mitgliedstaat u. UStID (Ursprung)",
+	"EU-Steuersatz (Ursprung)",
+	"Abw. Skontokonto",
 ]
 
 DEBTOR_CREDITOR_COLUMNS = [
@@ -457,6 +462,8 @@ ACCOUNT_NAME_COLUMNS = [
 	# Language of the account name
 	# "de-DE" or "en-GB"
 	"Sprach-ID",
+	# Kontenbeschriftung lang 300 characters
+	"Kontenbeschriftung lang",
 ]
 
 
@@ -481,7 +488,7 @@ class FormatName:
 class Transactions:
 	DATA_CATEGORY = DataCategory.TRANSACTIONS
 	FORMAT_NAME = FormatName.TRANSACTIONS
-	FORMAT_VERSION = "9"
+	FORMAT_VERSION = "13"
 	COLUMNS = TRANSACTION_COLUMNS
 
 
@@ -495,5 +502,5 @@ class DebtorsCreditors:
 class AccountNames:
 	DATA_CATEGORY = DataCategory.ACCOUNT_NAMES
 	FORMAT_NAME = FormatName.ACCOUNT_NAMES
-	FORMAT_VERSION = "2"
+	FORMAT_VERSION = "3"
 	COLUMNS = ACCOUNT_NAME_COLUMNS
