@@ -274,6 +274,7 @@ class TestDatev(TestCase):
 			expense_account="6990 - Herstellungskosten - _TG",
 			cost_center=self.company.cost_center,
 			item="_Test Item",
+			warehouse="Stores - _TG",
 			qty=1,
 			rate=100,
 		)
