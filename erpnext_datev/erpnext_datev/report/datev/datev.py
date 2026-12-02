@@ -625,13 +625,7 @@ def download_datev_csv(filters):
 
 	validate(filters)
 
-<<<<<<< HEAD
 	frappe.has_permission("Company", doc=filters.get("company"), throw=True)
-=======
-	company = filters.get("company")
-	company_doc = frappe.get_doc("Company", company)
-	company_doc.check_permission()  # user should not be restricted from accessing the company
->>>>>>> b40a5b2 (ci: add linter and server test workflows (#47))
 
 	company = filters.get("company")
 	fiscal_year = get_fiscal_year(date=filters.get("from_date"), company=company)
