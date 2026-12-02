@@ -67,7 +67,11 @@ def setup_fiscal_year():
 			"year_end_date": f"{year}-12-31",
 		}
 	)
-	fiscal_year.insert()
+	try:
+		fiscal_year.insert()
+	except frappe.NameError:
+		# the test records of ERPNext can already cover this year under a different name
+		pass
 
 
 def make_customer_with_account(customer_name, company):
