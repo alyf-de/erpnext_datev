@@ -8,7 +8,7 @@ import frappe
 from erpnext.accounts.doctype.sales_invoice.test_sales_invoice import (
 	create_sales_invoice,
 )
-from frappe.tests import change_settings
+from frappe.tests.utils import change_settings
 from frappe.utils import cstr, getdate, now_datetime, today
 
 from erpnext_datev.erpnext_datev.report.datev.datev import (
