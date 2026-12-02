@@ -303,14 +303,12 @@ def get_sales_invoice_params(filters):
 		, '' as 'Beleginfo - Art 6'
 		, '' as 'Beleginfo - Inhalt 6'
 		, {due_date}
-		, customer.tax_id as 'EU-Mitgliedstaat u. USt-IdNr.'
+		, LEFT(si.tax_id, 15) as 'EU-Mitgliedstaat u. USt-IdNr.'
 	"""
 
 	extra_joins = """
 		LEFT JOIN `tabSales Invoice` si
 		ON gl.voucher_no = si.name
-		LEFT JOIN `tabCustomer` customer
-		ON customer.name = si.customer
 	"""
 
 	extra_filters = """
