@@ -36,6 +36,9 @@ def get_datev_csv(data, filters, csv_class):
 		result["Fälligkeit"] = pd.to_datetime(result["Fälligkeit"])
 		result["Fälligkeit"] = result["Fälligkeit"].dt.strftime("%d%m%Y")
 
+		# DATEV requires two to six decimals
+		result["Kurs"] = result["Kurs"].map("{:.6f}".format, na_action="ignore").str.replace(".", ",")
+
 		result = result.sort_values(by="Belegdatum", kind="stable", ignore_index=True)
 
 	if csv_class.DATA_CATEGORY == DataCategory.ACCOUNT_NAMES:
@@ -47,7 +50,7 @@ def get_datev_csv(data, filters, csv_class):
 		# European decimal seperator
 		decimal=",",
 		# Windows "ANSI" encoding
-		encoding="latin_1",
+		encoding="cp1252",
 		# format date as DDMM
 		date_format="%d%m",
 		# Windows line terminator
@@ -60,10 +63,10 @@ def get_datev_csv(data, filters, csv_class):
 		quoting=QUOTE_NONNUMERIC,
 	)
 
-	data = data.encode("latin_1", errors="replace")
+	data = data.encode("cp1252", errors="replace")
 
 	header = get_header(filters, csv_class)
-	header = ";".join(header).encode("latin_1", errors="replace")
+	header = ";".join(header).encode("cp1252", errors="replace")
 
 	# 1st Row: Header with meta data
 	# 2nd Row: Data heading (Überschrift der Nutzdaten), included in `data` here.

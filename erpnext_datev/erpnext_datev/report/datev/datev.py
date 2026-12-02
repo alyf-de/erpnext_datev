@@ -25,11 +25,42 @@ COLUMNS = [
 		"label": "Umsatz (ohne Soll/Haben-Kz)",
 		"fieldname": "Umsatz (ohne Soll/Haben-Kz)",
 		"fieldtype": "Currency",
+		"options": "currency",
 		"width": 100,
+	},
+	{
+		"label": "currency",
+		"fieldname": "currency",
+		"fieldtype": "Data",
+		"hidden": 1,
 	},
 	{
 		"label": "Soll/Haben-Kennzeichen",
 		"fieldname": "Soll/Haben-Kennzeichen",
+		"fieldtype": "Data",
+		"width": 100,
+	},
+	{
+		"label": "WKZ Umsatz",
+		"fieldname": "WKZ Umsatz",
+		"fieldtype": "Data",
+		"width": 100,
+	},
+	{
+		"label": "Kurs",
+		"fieldname": "Kurs",
+		"fieldtype": "Data",
+		"width": 100,
+	},
+	{
+		"label": "Basis-Umsatz",
+		"fieldname": "Basis-Umsatz",
+		"fieldtype": "Data",
+		"width": 100,
+	},
+	{
+		"label": "WKZ Basis-Umsatz",
+		"fieldname": "WKZ Basis-Umsatz",
 		"fieldtype": "Data",
 		"width": 100,
 	},
@@ -161,7 +192,7 @@ def execute(filters=None):
 			["temporary_against_account_number", "opening_against_account_number"],
 		)
 		filters.update({"against_account": temp, "opening_account": opening or temp})
-		data = get_transactions(filters, as_dict=0)
+		data = get_transactions(filters)
 
 	return COLUMNS, data
 
@@ -197,14 +228,10 @@ def validate_fiscal_year(from_date, to_date, company):
 		frappe.throw(_("Dates {} and {} are not in the same fiscal year.").format(from_date, to_date))
 
 
-def get_transactions(filters, as_dict=1):
+def get_transactions(filters):
 	def run(params_method, filters):
 		extra_fields, extra_joins, extra_filters = params_method(filters)
-		return run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=as_dict)
-
-	def sort_by(row):
-		# "Belegdatum" is in the fifth column when list format is used
-		return row["Belegdatum" if as_dict else 5]
+		return run_query(filters, extra_fields, extra_joins, extra_filters)
 
 	type_map = {
 		# specific query methods for some voucher types
@@ -227,7 +254,7 @@ def get_transactions(filters, as_dict=1):
 		filters["exclude_voucher_types"] = type_map.keys()
 		transactions.extend(run(params_method=get_generic_params, filters=filters))
 
-	return sorted(transactions, key=sort_by)
+	return sorted(transactions, key=lambda row: row["Belegdatum"])
 
 
 def get_payment_entry_params(filters):
@@ -251,13 +278,31 @@ def get_payment_entry_params(filters):
 	return extra_fields, extra_joins, extra_filters
 
 
+def get_due_date_field(invoice_alias, filters):
+	"""
+	DATEV reads the due date as OPOS information. It accepts this information
+	only for the receivable or payable account, and the user can exclude it.
+	"""
+	exclude_due_date = frappe.db.get_value("DATEV Settings", filters.get("company"), "exclude_due_date")
+	if exclude_due_date:
+		return "'' as 'Fälligkeit'"
+
+	return f"""
+		CASE
+			WHEN acc.account_type IN ('Receivable', 'Payable') THEN {invoice_alias}.due_date
+			ELSE NULL
+		END as 'Fälligkeit'
+	"""
+
+
 def get_sales_invoice_params(filters):
-	extra_fields = """
+	extra_fields = f"""
 		, '' as 'Beleginfo - Art 5'
 		, '' as 'Beleginfo - Inhalt 5'
 		, '' as 'Beleginfo - Art 6'
 		, '' as 'Beleginfo - Inhalt 6'
-		, si.due_date as 'Fälligkeit'
+		, {get_due_date_field("si", filters)}
+		, LEFT(si.tax_id, 15) as 'EU-Mitgliedstaat u. USt-IdNr.'
 	"""
 
 	extra_joins = """
@@ -273,12 +318,12 @@ def get_sales_invoice_params(filters):
 
 
 def get_purchase_invoice_params(filters):
-	extra_fields = """
-		, 'Lieferanten-Rechnungsnummer' as 'Beleginfo - Art 5'
+	extra_fields = f"""
+		, 'Lieferant-ReNummer' as 'Beleginfo - Art 5'
 		, pi.bill_no as 'Beleginfo - Inhalt 5'
-		, 'Lieferanten-Rechnungsdatum' as 'Beleginfo - Art 6'
+		, 'Lieferant-ReDatum' as 'Beleginfo - Art 6'
 		, pi.bill_date as 'Beleginfo - Inhalt 6'
-		, pi.due_date as 'Fälligkeit'
+		, {get_due_date_field("pi", filters)}
 	"""
 
 	extra_joins = """
@@ -316,7 +361,7 @@ def get_generic_params(filters):
 	return extra_fields, extra_joins, extra_filters
 
 
-def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
+def run_query(filters, extra_fields, extra_joins, extra_filters):
 	"""
 	Get a list of accounting entries.
 
@@ -325,16 +370,40 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 
 	Arguments:
 	filters -- dict of filters to be passed to the sql query
-	as_dict -- return as list of dicts [0,1]
 	"""
+	# A row without an amount in transaction currency (for example, an exchange
+	# gain or loss) is exported in company currency.
+	is_foreign_currency = """(
+		gl.transaction_currency != company.default_currency
+		AND ROUND(gl.debit_in_transaction_currency + gl.credit_in_transaction_currency, 2) != 0
+	)"""
+
 	query = """
 		SELECT
 
 			/* either debit or credit amount; always positive */
-			case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit, 2) else ROUND(gl.debit, 2) end as 'Umsatz (ohne Soll/Haben-Kz)',
+			CASE
+				WHEN {is_foreign_currency} THEN
+					case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit_in_transaction_currency, 2) else ROUND(gl.debit_in_transaction_currency, 2) end
+				ELSE
+					case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit, 2) else ROUND(gl.debit, 2) end
+			END as 'Umsatz (ohne Soll/Haben-Kz)',
+
+			/* currency of the amount above, used by the report only */
+			CASE WHEN {is_foreign_currency} THEN gl.transaction_currency ELSE company.default_currency END as 'currency',
 
 			/* 'H' when credit, 'S' when debit */
 			case ROUND(gl.debit, 2) when 0 then 'H' else 'S' end as 'Soll/Haben-Kennzeichen',
+
+			/* WKZ Umsatz, Kurs, Basis-Umsatz and WKZ Basis-Umsatz are filled for foreign currency only */
+			CASE WHEN {is_foreign_currency} THEN gl.transaction_currency ELSE '' END as 'WKZ Umsatz',
+
+			/* Kurs: DATEV expects transaction currency per company currency, ERPNext stores the inverse */
+			CASE WHEN {is_foreign_currency} THEN ROUND(1 / gl.transaction_exchange_rate, 6) ELSE NULL END as 'Kurs',
+
+			CASE WHEN {is_foreign_currency} THEN case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit, 2) else ROUND(gl.debit, 2) end ELSE NULL END as 'Basis-Umsatz',
+
+			CASE WHEN {is_foreign_currency} THEN company.default_currency ELSE '' END as 'WKZ Basis-Umsatz',
 
 			/* account number or, if empty, party account number */
 			acc.account_number as 'Konto',
@@ -346,16 +415,16 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 			'' as 'BU-Schlüssel',
 
 			gl.posting_date as 'Belegdatum',
-			gl.voucher_no as 'Belegfeld 1',
+			LEFT(gl.voucher_no, 36) as 'Belegfeld 1',
 			REPLACE(LEFT(gl.remarks, 60), '\n', ' ') as 'Buchungstext',
 			gl.voucher_type as 'Beleginfo - Art 1',
-			gl.voucher_no as 'Beleginfo - Inhalt 1',
+			LEFT(gl.voucher_no, 210) as 'Beleginfo - Inhalt 1',
 			gl.against_voucher_type as 'Beleginfo - Art 2',
-			gl.against_voucher as 'Beleginfo - Inhalt 2',
+			LEFT(gl.against_voucher, 210) as 'Beleginfo - Inhalt 2',
 			gl.party_type as 'Beleginfo - Art 3',
-			gl.party as 'Beleginfo - Inhalt 3',
+			LEFT(gl.party, 210) as 'Beleginfo - Inhalt 3',
 			case gl.party_type when 'Customer' then 'Debitorennummer' when 'Supplier' then 'Kreditorennummer' else NULL end as 'Beleginfo - Art 4',
-			par.debtor_creditor_number as 'Beleginfo - Inhalt 4'
+			LEFT(par.debtor_creditor_number, 210) as 'Beleginfo - Inhalt 4'
 
 			{extra_fields}
 
@@ -370,6 +439,9 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 			AND par.parenttype = gl.party_type
 			AND par.company = %(company)s
 
+			LEFT JOIN `tabCompany` company
+			ON company.name = gl.company
+
 			{extra_joins}
 
 		WHERE gl.company = %(company)s
@@ -379,11 +451,14 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 
 		{extra_filters}
 
-		ORDER BY 'Belegdatum', gl.voucher_no""".format(
-		extra_fields=extra_fields, extra_joins=extra_joins, extra_filters=extra_filters
+		ORDER BY gl.posting_date, gl.voucher_no""".format(
+		is_foreign_currency=is_foreign_currency,
+		extra_fields=extra_fields,
+		extra_joins=extra_joins,
+		extra_filters=extra_filters,
 	)
 
-	gl_entries = frappe.db.sql(query, filters, as_dict=as_dict)
+	gl_entries = frappe.db.sql(query, filters, as_dict=1)
 
 	return gl_entries
 
@@ -401,15 +476,15 @@ def get_customers(filters):
 
 			par.debtor_creditor_number as 'Konto',
 			CASE cus.customer_type
-				WHEN 'Company' THEN cus.customer_name
+				WHEN 'Company' THEN LEFT(cus.customer_name, 50)
 				ELSE null
 				END as 'Name (Adressatentyp Unternehmen)',
 			CASE cus.customer_type
-				WHEN 'Individual' THEN TRIM(SUBSTR(cus.customer_name, LOCATE(' ', cus.customer_name)))
+				WHEN 'Individual' THEN LEFT(TRIM(SUBSTR(cus.customer_name, LOCATE(' ', cus.customer_name))), 30)
 				ELSE null
 				END as 'Name (Adressatentyp natürl. Person)',
 			CASE cus.customer_type
-				WHEN 'Individual' THEN SUBSTRING_INDEX(SUBSTRING_INDEX(cus.customer_name, ' ', 1), ' ', -1)
+				WHEN 'Individual' THEN LEFT(SUBSTRING_INDEX(SUBSTRING_INDEX(cus.customer_name, ' ', 1), ' ', -1), 30)
 				ELSE null
 				END as 'Vorname (Adressatentyp natürl. Person)',
 			CASE cus.customer_type
@@ -417,16 +492,16 @@ def get_customers(filters):
 				WHEN 'Company' THEN '2'
 				ELSE '0'
 				END as 'Adressatentyp',
-			adr.address_line1 as 'Straße',
-			adr.pincode as 'Postleitzahl',
-			adr.city as 'Ort',
+			LEFT(adr.address_line1, 36) as 'Straße',
+			LEFT(adr.pincode, 10) as 'Postleitzahl',
+			LEFT(adr.city, 30) as 'Ort',
 			UPPER(country.code) as 'Land',
-			adr.address_line2 as 'Adresszusatz',
-			adr.email_id as 'E-Mail',
-			adr.phone as 'Telefon',
-			adr.fax as 'Fax',
-			cus.website as 'Internet',
-			cus.tax_id as 'Steuernummer'
+			LEFT(adr.address_line2, 36) as 'Adresszusatz',
+			LEFT(adr.email_id, 60) as 'E-Mail',
+			LEFT(adr.phone, 60) as 'Telefon',
+			LEFT(adr.fax, 60) as 'Fax',
+			LEFT(cus.website, 60) as 'Internet',
+			LEFT(cus.tax_id, 20) as 'Steuernummer'
 
 		FROM `tabCustomer` cus
 
@@ -467,15 +542,15 @@ def get_suppliers(filters):
 
 			par.debtor_creditor_number as 'Konto',
 			CASE sup.supplier_type
-				WHEN 'Company' THEN sup.supplier_name
+				WHEN 'Company' THEN LEFT(sup.supplier_name, 50)
 				ELSE null
 				END as 'Name (Adressatentyp Unternehmen)',
 			CASE sup.supplier_type
-				WHEN 'Individual' THEN TRIM(SUBSTR(sup.supplier_name, LOCATE(' ', sup.supplier_name)))
+				WHEN 'Individual' THEN LEFT(TRIM(SUBSTR(sup.supplier_name, LOCATE(' ', sup.supplier_name))), 30)
 				ELSE null
 				END as 'Name (Adressatentyp natürl. Person)',
 			CASE sup.supplier_type
-				WHEN 'Individual' THEN SUBSTRING_INDEX(SUBSTRING_INDEX(sup.supplier_name, ' ', 1), ' ', -1)
+				WHEN 'Individual' THEN LEFT(SUBSTRING_INDEX(SUBSTRING_INDEX(sup.supplier_name, ' ', 1), ' ', -1), 30)
 				ELSE null
 				END as 'Vorname (Adressatentyp natürl. Person)',
 			CASE sup.supplier_type
@@ -483,16 +558,16 @@ def get_suppliers(filters):
 				WHEN 'Company' THEN '2'
 				ELSE '0'
 				END as 'Adressatentyp',
-			adr.address_line1 as 'Straße',
-			adr.pincode as 'Postleitzahl',
-			adr.city as 'Ort',
+			LEFT(adr.address_line1, 36) as 'Straße',
+			LEFT(adr.pincode, 10) as 'Postleitzahl',
+			LEFT(adr.city, 30) as 'Ort',
 			UPPER(country.code) as 'Land',
-			adr.address_line2 as 'Adresszusatz',
-			adr.email_id as 'E-Mail',
-			adr.phone as 'Telefon',
-			adr.fax as 'Fax',
-			sup.website as 'Internet',
-			sup.tax_id as 'Steuernummer',
+			LEFT(adr.address_line2, 36) as 'Adresszusatz',
+			LEFT(adr.email_id, 60) as 'E-Mail',
+			LEFT(adr.phone, 60) as 'Telefon',
+			LEFT(adr.fax, 60) as 'Fax',
+			LEFT(sup.website, 60) as 'Internet',
+			LEFT(sup.tax_id, 20) as 'Steuernummer',
 			case sup.on_hold when 1 then sup.release_date else null end as 'Zahlungssperre bis'
 
 		FROM `tabSupplier` sup
@@ -540,8 +615,19 @@ def get_account_names(filters):
 	)
 
 
-@frappe.whitelist()
-def download_datev_csv(filters):
+def translate_beleginfo_art(transactions):
+	"""Translate the values of Beleginfo - Art 1-6 and cut them to the 20 characters DATEV allows."""
+	for row in transactions:
+		for i in range(1, 7):
+			column = f"Beleginfo - Art {i}"
+			if row[column]:
+				row[column] = _(row[column])[:20]
+
+	return transactions
+
+
+@frappe.whitelist(methods=["GET"])
+def download_datev_csv(filters: str | dict):
 	"""
 	Provide accounting entries for download in DATEV format.
 
@@ -551,7 +637,7 @@ def download_datev_csv(filters):
 	GET /api/method/erpnext_datev.erpnext_datev.report.datev.datev.download_datev_csv
 
 	Arguments / Params:
-	filters -- dict of filters to be passed to the sql query
+	filters -- str or dict of filters to be passed to the sql query
 	"""
 	frappe.only_for(["Accounts User", "Accounts Manager"])
 
@@ -561,8 +647,11 @@ def download_datev_csv(filters):
 	validate(filters)
 
 	company = filters.get("company")
+	company_doc = frappe.get_doc("Company", company)
+	company_doc.check_permission() # user should not be restricted from accessing the company
+
 	fiscal_year = get_fiscal_year(date=filters.get("from_date"), company=company)
-	coa = frappe.get_value("Company", company, "chart_of_accounts")
+	coa = company_doc.chart_of_accounts
 	datev_settings = frappe.get_doc("DATEV Settings", company)
 
 	filters.update(
@@ -577,6 +666,7 @@ def download_datev_csv(filters):
 	)
 
 	transactions = get_transactions(filters)
+	transactions = translate_beleginfo_art(transactions)
 	account_names = get_account_names(filters)
 	customers = get_customers(filters)
 	suppliers = get_suppliers(filters)
