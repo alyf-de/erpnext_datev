@@ -32,6 +32,16 @@ Integration between [ERPNext](https://github.com/frappe/erpnext) and DATEV.
 > 
 > If you use a different against account, please ensure to only book to non-automatic accounts in ERPNext. Otherwise, the VAT deduction will be incorrect.
 
+> [!IMPORTANT]
+> The DATEV CSV export only includes **GL Entries** with `is_cancelled = 0`.
+> That matches ERPNext's ledger reports: cancelled vouchers (and their reverse rows on a mutable ledger) are omitted so the export reflects the books as they stand.
+>
+> If a voucher was already imported into DATEV and is later cancelled in ERPNext, the next export will **not** send a reversing entry. DATEV keeps the original booking while ERPNext no longer does.
+>
+> To keep DATEV in sync after something was already exported, either:
+> - enable _Enable Immutable Ledger_ in **Accounts Settings** (cancel posts a live reverse that is still exported), or
+> - do not cancel; post a reversing **Journal Entry** and export that instead.
+
 ## Setup DATEV Unternehmen Online [en]
 
 1. Open **DATEV Unternehmen Online Settings**
