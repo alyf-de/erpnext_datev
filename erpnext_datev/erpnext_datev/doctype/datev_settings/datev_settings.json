@@ -16,7 +16,7 @@
   "column_break_6",
   "temporary_against_account_number",
   "opening_against_account_number",
-  "exclude_export_of_sales_invoice_due_date"
+  "exclude_due_date"
  ],
  "fields": [
   {
@@ -88,15 +88,15 @@
   },
   {
    "default": "0",
-   "description": "The Sales Invoice due date may raise \"OPOS\" errors during the import into DATEV.",
-   "fieldname": "exclude_export_of_sales_invoice_due_date",
+   "description": "The due date of an invoice may cause \"OPOS\" warnings during the import into DATEV.",
+   "fieldname": "exclude_due_date",
    "fieldtype": "Check",
-   "label": "Exclude Export of Sales Invoice Due Date"
+   "label": "Exclude Due Date"
   }
  ],
  "grid_page_length": 50,
  "links": [],
- "modified": "2026-02-02 22:22:15.366769",
+ "modified": "2026-12-02 13:49:42.714914",
  "modified_by": "Administrator",
  "module": "Erpnext Datev",
  "name": "DATEV Settings",

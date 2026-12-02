@@ -311,6 +311,19 @@ class TestDatev(TestCase):
 		self.assertEqual(row["Beleginfo - Art 2"], "Ausgangsrechnung")
 		self.assertIsNone(row["Beleginfo - Art 3"])
 
+	def test_exclude_due_date(self):
+		def get_due_dates():
+			return {
+				row["Fälligkeit"]
+				for row in get_transactions(self.filters | {"voucher_type": "Sales Invoice"})
+			}
+
+		self.assertNotIn("", get_due_dates())
+
+		frappe.db.set_value("DATEV Settings", self.company.name, "exclude_due_date", 1)
+		self.assertEqual(get_due_dates(), {""})
+		frappe.db.set_value("DATEV Settings", self.company.name, "exclude_due_date", 0)
+
 	def test_header(self):
 		self.assertTrue(Transactions.DATA_CATEGORY in get_header(self.filters, Transactions))
 		self.assertTrue(AccountNames.DATA_CATEGORY in get_header(self.filters, AccountNames))

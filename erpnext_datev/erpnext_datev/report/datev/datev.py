@@ -278,20 +278,22 @@ def get_payment_entry_params(filters):
 	return extra_fields, extra_joins, extra_filters
 
 
-def get_sales_invoice_params(filters):
-	exclude_due_date = frappe.db.get_value(
-		"DATEV Settings",
-		filters.get("company"),
-		"exclude_export_of_sales_invoice_due_date",
-	)
-	due_date = "'' as 'Fälligkeit'" if exclude_due_date else "si.due_date as 'Fälligkeit'"
+def get_due_date_field(invoice_alias, filters):
+	"""DATEV reads the due date as OPOS information, which the user can exclude."""
+	exclude_due_date = frappe.db.get_value("DATEV Settings", filters.get("company"), "exclude_due_date")
+	if exclude_due_date:
+		return "'' as 'Fälligkeit'"
 
+	return f"{invoice_alias}.due_date as 'Fälligkeit'"
+
+
+def get_sales_invoice_params(filters):
 	extra_fields = f"""
 		, '' as 'Beleginfo - Art 5'
 		, '' as 'Beleginfo - Inhalt 5'
 		, '' as 'Beleginfo - Art 6'
 		, '' as 'Beleginfo - Inhalt 6'
-		, {due_date}
+		, {get_due_date_field("si", filters)}
 		, LEFT(si.tax_id, 15) as 'EU-Mitgliedstaat u. USt-IdNr.'
 	"""
 
@@ -308,12 +310,12 @@ def get_sales_invoice_params(filters):
 
 
 def get_purchase_invoice_params(filters):
-	extra_fields = """
+	extra_fields = f"""
 		, 'Lieferant-ReNummer' as 'Beleginfo - Art 5'
 		, pi.bill_no as 'Beleginfo - Inhalt 5'
 		, 'Lieferant-ReDatum' as 'Beleginfo - Art 6'
 		, pi.bill_date as 'Beleginfo - Inhalt 6'
-		, pi.due_date as 'Fälligkeit'
+		, {get_due_date_field("pi", filters)}
 	"""
 
 	extra_joins = """
