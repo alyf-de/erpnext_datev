@@ -502,5 +502,5 @@ class DebtorsCreditors:
 class AccountNames:
 	DATA_CATEGORY = DataCategory.ACCOUNT_NAMES
 	FORMAT_NAME = FormatName.ACCOUNT_NAMES
-	FORMAT_VERSION = "2"
+	FORMAT_VERSION = "3"
 	COLUMNS = ACCOUNT_NAME_COLUMNS
