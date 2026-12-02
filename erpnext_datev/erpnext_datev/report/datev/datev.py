@@ -396,8 +396,8 @@ def run_query(filters, extra_fields, extra_joins, extra_filters, as_dict=1):
 			/* WKZ Währungskennzeichen (only when transaction currency differs from company currency) */
 			CASE WHEN gl.transaction_currency != company.default_currency THEN LEFT(gl.transaction_currency, 3) ELSE '' END as 'WKZ Umsatz',
 
-			/* Kurs (max 4 vor dem Komma, max 6 nach dem Komma; only when transaction currency differs) */
-			CASE WHEN gl.transaction_currency != company.default_currency THEN LEAST(ROUND(gl.transaction_exchange_rate, 6), 9999.999999) ELSE NULL END as 'Kurs',
+			/* Kurs: DATEV expects transaction currency per company currency, ERPNext stores the inverse */
+			CASE WHEN gl.transaction_currency != company.default_currency THEN ROUND(1 / gl.transaction_exchange_rate, 6) ELSE NULL END as 'Kurs',
 
 			/* Basis-Umsatz (only when transaction currency differs from company currency) */
 			CASE WHEN gl.transaction_currency != company.default_currency THEN case ROUND(gl.debit, 2) when 0 then ROUND(gl.credit, 2) else ROUND(gl.debit, 2) end ELSE NULL END as 'Basis-Umsatz',

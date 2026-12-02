@@ -264,6 +264,34 @@ class TestDatev(TestCase):
 		self.assertTrue(is_subset(get_suppliers, DebtorsCreditors.COLUMNS))
 		self.assertTrue(is_subset(get_account_names, AccountNames.COLUMNS))
 
+	def test_foreign_currency(self):
+		income_account = frappe.db.get_value(
+			"Account", {"account_number": "4200", "company": self.company.name}, "name"
+		)
+		si = create_sales_invoice(
+			company=self.company.name,
+			customer=self.customer.name,
+			currency="USD",
+			conversion_rate=0.5,
+			debit_to=self.customer.accounts[0].account,
+			income_account=income_account,
+			expense_account="6990 - Herstellungskosten - _TG",
+			cost_center=self.company.cost_center,
+			item="_Test Item",
+			qty=1,
+			rate=100,
+		)
+
+		rows = [row for row in get_transactions(self.filters) if row["Belegfeld 1"] == si.name]
+		self.assertEqual(len(rows), 2)
+		for row in rows:
+			self.assertEqual(row["Umsatz (ohne Soll/Haben-Kz)"], 100)
+			self.assertEqual(row["WKZ Umsatz"], "USD")
+			# 1 USD = 0.5 EUR in ERPNext, DATEV expects 1 EUR = 2 USD
+			self.assertEqual(row["Kurs"], 2)
+			self.assertEqual(row["Basis-Umsatz"], 50)
+			self.assertEqual(row["WKZ Basis-Umsatz"], "EUR")
+
 	def test_header(self):
 		self.assertTrue(Transactions.DATA_CATEGORY in get_header(self.filters, Transactions))
 		self.assertTrue(AccountNames.DATA_CATEGORY in get_header(self.filters, AccountNames))
@@ -280,9 +308,11 @@ class TestDatev(TestCase):
 				"Buchungstext": "No remark",
 				"Beleginfo - Art 1": "Sales Invoice",
 				"Beleginfo - Inhalt 1": "SINV-0001",
+				"Kurs": 1.1,
 			}
 		]
-		get_datev_csv(data=test_data, filters=self.filters, csv_class=Transactions)
+		csv = get_datev_csv(data=test_data, filters=self.filters, csv_class=Transactions)
+		self.assertIn(b'"1,100000"', csv)
 
 	def test_download(self):
 		"""Assert that the returned file is a ZIP file."""
