@@ -153,6 +153,8 @@ class TestDatev(TestCase):
 			"from_date": today(),
 			"to_date": today(),
 			"temporary_against_account_number": "9999",
+			"against_account": "9999",
+			"opening_account": "9999",
 		}
 
 		make_datev_settings(self.company)
@@ -201,6 +203,18 @@ class TestDatev(TestCase):
 
 		si.save()
 		si.submit()
+		self.si = si
+
+	def test_cancelled_voucher_is_not_exported(self):
+		def get_exported_vouchers():
+			transactions = get_transactions(self.filters, as_dict=1)
+			return {row["Belegfeld 1"] for row in transactions}
+
+		self.assertIn(self.si.name, get_exported_vouchers())
+
+		self.si.cancel()
+
+		self.assertNotIn(self.si.name, get_exported_vouchers())
 
 	def test_columns(self):
 		def is_subset(get_data, allowed_keys):
