@@ -8,7 +8,7 @@ import frappe
 from erpnext.accounts.doctype.sales_invoice.test_sales_invoice import (
 	create_sales_invoice,
 )
-from frappe.utils import cstr, now_datetime, today
+from frappe.utils import cstr, getdate, now_datetime, today
 
 from erpnext_datev.erpnext_datev.report.datev.datev import (
 	download_datev_csv,
@@ -311,6 +311,15 @@ class TestDatev(TestCase):
 		self.assertEqual(row["Beleginfo - Art 2"], "Ausgangsrechnung")
 		self.assertIsNone(row["Beleginfo - Art 3"])
 
+	def test_due_date_only_for_party_account(self):
+		rows = get_transactions(self.filters | {"voucher_type": "Sales Invoice"})
+		receivable_account_number = "10001"
+		for row in rows:
+			if row["Konto"] == receivable_account_number:
+				self.assertEqual(row["Fälligkeit"], getdate())
+			else:
+				self.assertIsNone(row["Fälligkeit"])
+
 	def test_exclude_due_date(self):
 		def get_due_dates():
 			return {
@@ -318,7 +327,7 @@ class TestDatev(TestCase):
 				for row in get_transactions(self.filters | {"voucher_type": "Sales Invoice"})
 			}
 
-		self.assertNotIn("", get_due_dates())
+		self.assertIn(getdate(), get_due_dates())
 
 		frappe.db.set_value("DATEV Settings", self.company.name, "exclude_due_date", 1)
 		self.assertEqual(get_due_dates(), {""})

@@ -30,7 +30,7 @@ Integration between [ERPNext](https://github.com/frappe/erpnext) and DATEV.
 3. Generic Settings and Remarks
 
     The "Remarks" field in Sales and Purchase Invoices is used for the column "Buchungstext". We recommend to use this for a short description of the contents of the invoice. If left blank, ERPNext populates this field with a generic text, that will say nothing about the invoice itself. The field length is limited in the DATEV Export to 60 characters.
-    The DATEV Export will contain the due date of sales and purchase invoices by default. This may cause OPOS warnings during the import. You can exclude the due date in the DATEV Settings.
+    The DATEV Export will contain the due date of sales and purchase invoices by default, on the row of the receivable or payable account. This may cause OPOS warnings during the import. You can exclude the due date in the DATEV Settings.
     OPOS (Offene Posten) is not supported by this app.
 
 > [!IMPORTANT]

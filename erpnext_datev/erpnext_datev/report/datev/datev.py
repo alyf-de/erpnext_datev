@@ -279,12 +279,20 @@ def get_payment_entry_params(filters):
 
 
 def get_due_date_field(invoice_alias, filters):
-	"""DATEV reads the due date as OPOS information, which the user can exclude."""
+	"""
+	DATEV reads the due date as OPOS information. It accepts this information
+	only for the receivable or payable account, and the user can exclude it.
+	"""
 	exclude_due_date = frappe.db.get_value("DATEV Settings", filters.get("company"), "exclude_due_date")
 	if exclude_due_date:
 		return "'' as 'Fälligkeit'"
 
-	return f"{invoice_alias}.due_date as 'Fälligkeit'"
+	return f"""
+		CASE
+			WHEN acc.account_type IN ('Receivable', 'Payable') THEN {invoice_alias}.due_date
+			ELSE NULL
+		END as 'Fälligkeit'
+	"""
 
 
 def get_sales_invoice_params(filters):
