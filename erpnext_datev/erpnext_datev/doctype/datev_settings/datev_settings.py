@@ -19,18 +19,11 @@ class DATEVSettings(Document):
 		client_number: DF.Data
 		consultant: DF.Link | None
 		consultant_number: DF.Data
-<<<<<<< HEAD
-		opening_against_account_number: DF.Data | None
-		temporary_against_account_number: DF.Data
-	# end: auto-generated types
-
-=======
 		exclude_due_date: DF.Check
 		opening_against_account_number: DF.Data | None
 		temporary_against_account_number: DF.Data
-
 	# end: auto-generated types
->>>>>>> 9cf18ce (fix: max field length, multi-currency, translations (#29))
+
 	def validate(self):
 		if (
 			self.temporary_against_account_number

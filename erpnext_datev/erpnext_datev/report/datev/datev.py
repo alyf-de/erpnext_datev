@@ -614,10 +614,6 @@ def get_account_names(filters):
 	)
 
 
-<<<<<<< HEAD
-@frappe.whitelist(methods=["GET"])
-def download_datev_csv(filters: str | dict):
-=======
 def translate_beleginfo_art(transactions):
 	"""Translate the values of Beleginfo - Art 1-6 and cut them to the 20 characters DATEV allows."""
 	for row in transactions:
@@ -629,9 +625,8 @@ def translate_beleginfo_art(transactions):
 	return transactions
 
 
-@frappe.whitelist()
-def download_datev_csv(filters):
->>>>>>> 9cf18ce (fix: max field length, multi-currency, translations (#29))
+@frappe.whitelist(methods=["GET"])
+def download_datev_csv(filters: str | dict):
 	"""
 	Provide accounting entries for download in DATEV format.
 

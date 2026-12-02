@@ -97,11 +97,7 @@
  ],
  "grid_page_length": 50,
  "links": [],
-<<<<<<< HEAD
- "modified": "2026-07-27 23:03:02.739110",
-=======
  "modified": "2026-12-02 13:57:00.149316",
->>>>>>> 9cf18ce (fix: max field length, multi-currency, translations (#29))
  "modified_by": "Administrator",
  "module": "Erpnext Datev",
  "name": "DATEV Settings",
