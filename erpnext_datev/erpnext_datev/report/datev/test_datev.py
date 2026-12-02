@@ -6,6 +6,7 @@ import frappe
 from erpnext.accounts.doctype.sales_invoice.test_sales_invoice import (
 	create_sales_invoice,
 )
+from frappe.tests import change_settings
 from frappe.utils import cstr, now_datetime, today
 
 from erpnext_datev.erpnext_datev.report.datev.datev import (
@@ -212,7 +213,9 @@ class TestDatev(TestCase):
 
 		self.assertIn(self.si.name, get_exported_vouchers())
 
-		self.si.cancel()
+		# on an immutable ledger, the reversal stays live and is exported
+		with change_settings("Accounts Settings", enable_immutable_ledger=0):
+			self.si.cancel()
 
 		self.assertNotIn(self.si.name, get_exported_vouchers())
 
