@@ -648,7 +648,7 @@ def download_datev_csv(filters: str | dict):
 
 	company = filters.get("company")
 	company_doc = frappe.get_doc("Company", company)
-	company_doc.check_permission() # user should not be restricted from accessing the company
+	company_doc.check_permission()  # user should not be restricted from accessing the company
 
 	fiscal_year = get_fiscal_year(date=filters.get("from_date"), company=company)
 	coa = company_doc.chart_of_accounts
