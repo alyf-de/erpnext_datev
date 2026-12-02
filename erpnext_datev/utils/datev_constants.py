@@ -187,8 +187,8 @@ TRANSACTION_COLUMNS = [
 	# Beispiel: DE für Deutschland
 	"Land",
 	"Abrechnungsreferenz",
-	"BVV-Position",
-	"EU-Land u. USt-IdNr. (Ursprung)",
+	"BVV-Position (Betriebsvermögensvergleich)",
+	"EU-Mitgliedstaat u. UStID (Ursprung)",
 	"EU-Steuersatz (Ursprung)",
 	"Abw. Skontokonto",
 ]
@@ -488,7 +488,7 @@ class FormatName:
 class Transactions:
 	DATA_CATEGORY = DataCategory.TRANSACTIONS
 	FORMAT_NAME = FormatName.TRANSACTIONS
-	FORMAT_VERSION = "9"
+	FORMAT_VERSION = "13"
 	COLUMNS = TRANSACTION_COLUMNS
 
 
