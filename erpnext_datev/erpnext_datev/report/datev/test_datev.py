@@ -62,8 +62,8 @@ def setup_fiscal_year():
 				{
 					"doctype": "Fiscal Year",
 					"year": year,
-					"year_start_date": "{0}-01-01".format(year),
-					"year_end_date": "{0}-12-31".format(year),
+					"year_start_date": f"{year}-01-01",
+					"year_end_date": f"{year}-12-31",
 				}
 			)
 			fiscal_year.insert()
@@ -99,6 +99,7 @@ def make_customer_with_account(customer_name, company):
 				"doctype": "Customer",
 				"customer_name": customer_name,
 				"customer_type": "Company",
+				"customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}),
 				"accounts": [{"company": company.name, "account": acc_name}],
 			}
 		)
@@ -188,7 +189,8 @@ class TestDatev(TestCase):
 			"company": self.company.name,
 			"from_date": today(),
 			"to_date": today(),
-			"temporary_against_account_number": "9999",
+			"against_account": "9999",
+			"opening_account": "9999",
 		}
 
 		make_datev_settings(self.company)
@@ -256,7 +258,8 @@ class TestDatev(TestCase):
 			allowed_set = set({frappe.as_unicode(key) for key in allowed_keys})
 			return actual_set.issubset(allowed_set)
 
-		self.assertTrue(is_subset(get_transactions, Transactions.COLUMNS))
+		# "currency" is a hidden report column, used to format the amount
+		self.assertTrue(is_subset(get_transactions, [*Transactions.COLUMNS, "currency"]))
 		self.assertTrue(is_subset(get_customers, DebtorsCreditors.COLUMNS))
 		self.assertTrue(is_subset(get_suppliers, DebtorsCreditors.COLUMNS))
 		self.assertTrue(is_subset(get_account_names, AccountNames.COLUMNS))
