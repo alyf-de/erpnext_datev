@@ -8,17 +8,22 @@ Provide a report and downloadable CSV according to the German DATEV format.
 """
 
 import json
+from datetime import date
 
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
 from frappe import _
 
+from erpnext_datev.utils.automatic_accounts import get_automatic_account
 from erpnext_datev.utils.datev_constants import (
 	AccountNames,
 	DebtorsCreditors,
 	Transactions,
 )
 from erpnext_datev.utils.datev_csv import get_datev_csv, zip_and_download
+
+# Columns of `run_query` that are not exported.
+HELPER_COLUMNS = ("_debit", "_credit", "_is_opening")
 
 # DATEV defines the column names. They are not translated and also serve as labels.
 COLUMNS = [
@@ -218,6 +223,18 @@ def get_transactions(filters):
 		"Purchase Invoice": get_purchase_invoice_params,
 	}
 
+	company = filters.get("company")
+	settings = frappe._dict()
+	if company:
+		setting_fields = [
+			"debtor_creditor_number_as_account",
+			"export_against_accounts",
+			"account_number_length",
+		]
+		settings = frappe.db.get_value("DATEV Settings", company, setting_fields, as_dict=True) or settings
+
+	filters["debtor_creditor_number_as_account"] = settings.debtor_creditor_number_as_account or 0
+
 	only_voucher_type = filters.get("voucher_type")
 	transactions = []
 
@@ -232,7 +249,222 @@ def get_transactions(filters):
 		filters["exclude_voucher_types"] = tuple(type_map)
 		transactions.extend(run(params_method=get_generic_params, filters=filters))
 
+	if settings.export_against_accounts:
+		skr = get_skr(frappe.db.get_value("Company", company, "chart_of_accounts"))
+		if skr:
+			transactions = export_against_accounts(transactions, skr, settings.account_number_length)
+
+	for row in transactions:
+		for column in HELPER_COLUMNS:
+			row.pop(column, None)
+
 	return sorted(transactions, key=lambda row: row["Belegdatum"])
+
+
+def get_skr(chart_of_accounts):
+	"""Return "03" or "04" for the standard charts of accounts, else an empty string."""
+	chart_of_accounts = chart_of_accounts or ""
+	if "SKR04" in chart_of_accounts:
+		return "04"
+
+	if "SKR03" in chart_of_accounts:
+		return "03"
+
+	return ""
+
+
+def export_against_accounts(transactions, skr, account_number_length):
+	"""
+	Replace the temporary against account by the real against account, per voucher.
+
+	A voucher that does not fit is returned unchanged.
+	"""
+	vouchers = {}
+	for row in transactions:
+		voucher = (
+			row["Beleginfo - Art 1"],
+			row["Beleginfo - Inhalt 1"],
+			row["Belegdatum"],
+			row["_is_opening"],
+		)
+		vouchers.setdefault(voucher, []).append(row)
+
+	result = []
+	for rows in vouchers.values():
+		bookings = get_bookings(rows)
+		if bookings is None:
+			result.extend(rows)
+		else:
+			result.extend(apply_automatic_accounts(bookings, skr, account_number_length))
+
+	return result
+
+
+def get_bookings(rows):
+	"""
+	Turn the rows of one voucher into bookings "Konto against Gegenkonto".
+
+	This works if one side of the voucher (debit or credit) has only one account. This account
+	becomes Konto, and every row of the other side becomes one booking. Returns None if the voucher
+	does not fit.
+	"""
+	first_row = rows[0]
+	if first_row["_is_opening"] or first_row["Beleginfo - Art 1"] == "Period Closing Voucher":
+		return None
+
+	debit_rows = []
+	credit_rows = []
+	for row in rows:
+		if not row["Konto"]:
+			return None
+
+		# exactly one of debit and credit must have an amount
+		smaller_amount = min(row["_debit"], row["_credit"])
+		larger_amount = max(row["_debit"], row["_credit"])
+		if smaller_amount != 0 or larger_amount <= 0:
+			return None
+
+		if row["_debit"]:
+			debit_rows.append(row)
+		else:
+			credit_rows.append(row)
+
+	total_debit = sum(to_cents(row["_debit"]) for row in debit_rows)
+	total_credit = sum(to_cents(row["_credit"]) for row in credit_rows)
+	if total_debit != total_credit:
+		return None
+
+	debit_accounts = {row["Konto"] for row in debit_rows}
+	credit_accounts = {row["Konto"] for row in credit_rows}
+	if debit_accounts & credit_accounts:
+		return None
+
+	debit_has_one_account = len(debit_accounts) == 1
+	credit_has_one_account = len(credit_accounts) == 1
+	if debit_has_one_account and credit_has_one_account:
+		account_is_debit = len(debit_rows) <= len(credit_rows)
+	elif debit_has_one_account or credit_has_one_account:
+		account_is_debit = debit_has_one_account
+	else:
+		return None
+
+	account_rows, bookings = (debit_rows, credit_rows) if account_is_debit else (credit_rows, debit_rows)
+	account_row = account_rows[0]
+	account_has_foreign_currency = any(row["WKZ Umsatz"] for row in account_rows)
+	for booking in bookings:
+		if booking["WKZ Umsatz"] and not account_has_foreign_currency:
+			# For example an exchange gain or loss: the Konto has no amount in foreign currency,
+			# so the booking is exported in company currency.
+			booking["Umsatz (ohne Soll/Haben-Kz)"] = booking["Basis-Umsatz"]
+			booking["currency"] = booking["WKZ Basis-Umsatz"]
+			booking["WKZ Umsatz"] = ""
+			booking["Kurs"] = None
+			booking["Basis-Umsatz"] = None
+			booking["WKZ Basis-Umsatz"] = ""
+
+		booking["Gegenkonto (ohne BU-Schlüssel)"] = booking["Konto"]
+		booking["Konto"] = account_row["Konto"]
+		booking["Soll/Haben-Kennzeichen"] = "S" if account_is_debit else "H"
+		if len(account_rows) == 1:
+			inherit_party_columns(booking, account_row)
+
+	return bookings
+
+
+def inherit_party_columns(booking, account_row):
+	"""Fill the empty party columns of the booking from the only row of its Konto."""
+	for i in (2, 3, 4):
+		art = f"Beleginfo - Art {i}"
+		inhalt = f"Beleginfo - Inhalt {i}"
+		if not booking[art] and not booking[inhalt]:
+			booking[art] = account_row[art]
+			booking[inhalt] = account_row[inhalt]
+
+	# "EU-Mitgliedstaat u. USt-IdNr." exists for Sales Invoices only
+	for column in ("Fälligkeit", "EU-Mitgliedstaat u. USt-IdNr."):
+		if account_row.get(column) and not booking.get(column):
+			booking[column] = account_row[column]
+
+
+def apply_automatic_accounts(bookings, skr, account_number_length):
+	"""
+	Handle the bookings of one voucher that touch a DATEV automatic account.
+
+	DATEV calculates the tax of such a booking itself. Either export the gross amount and drop the
+	tax booking, or set the BU-Schlüssel "40", which disables the automatic function for the row.
+	"""
+
+	def get_automatic(account_number):
+		return get_automatic_account(account_number, skr, account_number_length)
+
+	account_is_automatic = get_automatic(bookings[0]["Konto"]) is not None
+	has_foreign_currency = any(booking["WKZ Umsatz"] for booking in bookings)
+	# The rate of the automatic accounts depends on the date. In 2020 it was reduced for six months.
+	has_current_rates = bookings[0]["Belegdatum"] >= date(2021, 1, 1)
+
+	gross_ids = set()
+	if not account_is_automatic and not has_foreign_currency and has_current_rates:
+		net_bookings_by_tax_account = {}
+		for booking in bookings:
+			rate, tax_account = get_automatic(booking["Gegenkonto (ohne BU-Schlüssel)"]) or (None, None)
+			if rate:
+				net_bookings_by_tax_account.setdefault((tax_account, rate), []).append(booking)
+
+		for (tax_account, rate), net_bookings in net_bookings_by_tax_account.items():
+			tax_bookings = [
+				booking for booking in bookings if booking["Gegenkonto (ohne BU-Schlüssel)"] == tax_account
+			]
+			if not tax_bookings or not merge_tax(net_bookings, tax_bookings, rate):
+				continue
+
+			gross_ids.update(id(booking) for booking in net_bookings)
+			merged_tax_ids = {id(booking) for booking in tax_bookings}
+			bookings = [booking for booking in bookings if id(booking) not in merged_tax_ids]
+
+	for booking in bookings:
+		if id(booking) in gross_ids:
+			continue
+
+		if account_is_automatic or get_automatic(booking["Gegenkonto (ohne BU-Schlüssel)"]) is not None:
+			booking["BU-Schlüssel"] = "40"
+
+	return bookings
+
+
+def merge_tax(net_bookings, tax_bookings, rate):
+	"""
+	Add the posted tax to the net bookings, if DATEV will take exactly this tax out of the gross.
+
+	Returns False and changes nothing if not.
+	"""
+	amount_column = "Umsatz (ohne Soll/Haben-Kz)"
+	nets = [to_cents(booking[amount_column]) for booking in net_bookings]
+	posted_tax = sum(to_cents(booking[amount_column]) for booking in tax_bookings)
+
+	taxes = [round_half_up(net * rate, 100) for net in nets]
+	rounding_difference = posted_tax - sum(taxes)
+	largest = nets.index(max(nets))
+	taxes[largest] += rounding_difference
+
+	for net, tax in zip(nets, taxes, strict=True):
+		tax_by_datev = round_half_up((net + tax) * rate, 100 + rate)
+		if tax < 0 or tax_by_datev != tax:
+			return False
+
+	for booking, net, tax in zip(net_bookings, nets, taxes, strict=True):
+		booking[amount_column] = (net + tax) / 100
+
+	return True
+
+
+def to_cents(amount):
+	"""The query rounds amounts to two decimals, so this is exact."""
+	return round(amount * 100)
+
+
+def round_half_up(numerator, denominator):
+	"""Commercial rounding of a division of non-negative integers."""
+	return (2 * numerator + denominator) // (2 * denominator)
 
 
 def get_payment_entry_params(filters):
@@ -384,8 +616,23 @@ def run_query(filters, extra_fields, extra_joins, extra_filters):
 
 			CASE WHEN {is_foreign_currency} THEN company.default_currency ELSE '' END as 'WKZ Basis-Umsatz',
 
-			/* account number or, if empty, party account number */
-			acc.account_number as 'Konto',
+			/* account number, or debtor/creditor number of the party if the setting is on.
+			The number replaces only the receivable or payable account of the party. Other
+			accounts of these types, for example advance accounts, stay on their own account. */
+			CASE
+				WHEN %(debtor_creditor_number_as_account)s = 1
+					AND acc.account_type IN ('Receivable', 'Payable')
+					AND IFNULL(par.debtor_creditor_number, '') != ''
+					AND gl.account = COALESCE(
+						NULLIF(par.account, ''),
+						CASE gl.party_type
+							WHEN 'Customer' THEN company.default_receivable_account
+							WHEN 'Supplier' THEN company.default_payable_account
+						END
+					)
+				THEN par.debtor_creditor_number
+				ELSE acc.account_number
+			END as 'Konto',
 
 			/* against number or, if empty, party against number */
 			CASE gl.is_opening when 'Yes' then %(opening_account)s else %(against_account)s end as 'Gegenkonto (ohne BU-Schlüssel)',
@@ -403,7 +650,12 @@ def run_query(filters, extra_fields, extra_joins, extra_filters):
 			gl.party_type as 'Beleginfo - Art 3',
 			LEFT(gl.party, 210) as 'Beleginfo - Inhalt 3',
 			case gl.party_type when 'Customer' then 'Debitorennummer' when 'Supplier' then 'Kreditorennummer' else NULL end as 'Beleginfo - Art 4',
-			LEFT(par.debtor_creditor_number, 210) as 'Beleginfo - Inhalt 4'
+			LEFT(par.debtor_creditor_number, 210) as 'Beleginfo - Inhalt 4',
+
+			/* helper columns to find the against accounts, removed before the export */
+			ROUND(gl.debit, 2) as '_debit',
+			ROUND(gl.credit, 2) as '_credit',
+			gl.is_opening = 'Yes' as '_is_opening'
 
 			{extra_fields}
 
@@ -636,7 +888,7 @@ def download_datev_csv(filters: str | dict):
 	filters.update(
 		{
 			"fiscal_year_start": fiscal_year[1],
-			"skr": "04" if "SKR04" in coa else ("03" if "SKR03" in coa else ""),
+			"skr": get_skr(coa),
 			"account_number_length": datev_settings.account_number_length,
 			"against_account": datev_settings.temporary_against_account_number,
 			"opening_account": datev_settings.opening_against_account_number

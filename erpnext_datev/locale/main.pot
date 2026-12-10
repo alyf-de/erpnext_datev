@@ -122,6 +122,12 @@ msgstr ""
 msgid "Dates {} and {} are not in the same fiscal year."
 msgstr ""
 
+#. Label of the debtor_creditor_number_as_account (Check) field in DocType
+#. 'DATEV Settings'
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:110
+msgid "Debtor/Creditor Number as Account"
+msgstr ""
+
 #. Label of a Link field in DocType 'DATEV Unternehmen Online Settings'
 #: erpnext_datev/erpnext_datev/doctype/datev_unternehmen_online_settings/datev_unternehmen_online_settings.json:49
 msgid "Default Print Language"
@@ -143,6 +149,34 @@ msgstr ""
 #. Label of a Check field in DocType 'DATEV Settings'
 #: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:94
 msgid "Exclude Due Date"
+msgstr ""
+
+#. Label of the export_against_accounts (Check) field in DocType 'DATEV
+#. Settings'
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:117
+msgid "Export Against Accounts"
+msgstr ""
+
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.py:53
+msgid "Export Against Accounts requires a Company with the chart of accounts SKR03 or SKR04"
+msgstr ""
+
+#. Label of the export_mode_section (Section Break) field in DocType 'DATEV
+#. Settings'
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:103
+msgid "Export Mode"
+msgstr ""
+
+#. Description of the 'Debtor/Creditor Number as Account' (Check) field in
+#. DocType 'DATEV Settings'
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:107
+msgid "Export the debtor or creditor number of the party as account on receivable and payable rows."
+msgstr ""
+
+#. Description of the 'Export Against Accounts' (Check) field in DocType 'DATEV
+#. Settings'
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:114
+msgid "Export the real against account of each row where the voucher allows it, and use the DATEV automatic accounts of SKR03 and SKR04. Vouchers that do not fit are exported against the temporary against account."
 msgstr ""
 
 #: erpnext_datev/erpnext_datev/doctype/datev_unternehmen_online_settings/datev_unternehmen_online_settings.py:79

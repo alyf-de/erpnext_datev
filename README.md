@@ -33,10 +33,46 @@ Integration between [ERPNext](https://github.com/frappe/erpnext) and DATEV.
     The DATEV Export will contain the due date of sales and purchase invoices by default, on the row of the receivable or payable account. This may cause OPOS warnings during the import. You can exclude the due date in the DATEV Settings.
     OPOS (Offene Posten) is not supported by this app.
 
+4. Export Mode (optional)
+
+    By default, each **GL Entry** is exported as one row against the temporary against account. Two settings in **DATEV Settings** change this. Both are off by default and work independently.
+
+    - _Debtor/Creditor Number as Account_ (`debtor_creditor_number_as_account`)
+
+        A row on a receivable or payable account gets the _Debtor/Creditor Number_ of the party as "Konto". The number comes from the _Accounts_ table of the **Customer** or **Supplier**. The number replaces only the _Account_ of the same row in the _Accounts_ table. If this _Account_ is empty, it replaces the _Default Receivable Account_ or _Default Payable Account_ of the **Company**. All other rows keep their account number: rows of a party without a number, and rows on another receivable or payable account, for example an advance account or an account that is set only on the **Customer Group** or **Supplier Group**.
+
+    - _Export Against Accounts_ (`export_against_accounts`)
+
+        A row gets its real against account as "Gegenkonto" where the voucher allows it. A voucher fits if its debit side or its credit side has only one account. This account becomes "Konto", and each row of the other side becomes one row of the export. Example: a **Sales Invoice** with "100.00" on account "4400" and "19.00" on account "3806" is exported as one row with "119.00", "Konto" = receivable account, "Gegenkonto" = "4400".
+
+        The export uses these DATEV automatic accounts ("Automatikkonten"): the accounts of the standard SKR03 and SKR04 with one fixed tax rate of 19 % or 7 %, for example "8400" and "8300" (SKR03) or "4400", "4300", "5400" and "5300" (SKR04). For a row on such an account, the export adds the posted tax to the amount and omits the tax row. It does this only if DATEV will calculate exactly the posted tax from the gross amount.
+
+        The "BU-Schlüssel" "40" disables the automatic function of DATEV for one row. The export sets it on a row with an automatic account in these cases:
+
+        - The automatic account has no fixed rate of 19 % or 7 % (for example tax-free revenue, intra-community supply or acquisition, § 13b, cash discounts).
+        - The posted tax is different from the tax that DATEV will calculate, or the voucher has no tax row for the account.
+        - The voucher is in a foreign currency.
+        - The posting date is before 2021-01-01.
+        - The automatic account is in the column "Konto", because it is the only account of its side.
+
+        The tax row is then exported as posted. Rows without an automatic account never get a "BU-Schlüssel".
+
+        These vouchers are exported as in the default mode, against the temporary against account: opening entries, **Period Closing Vouchers**, vouchers with more than one account on each side, vouchers with the same account on the debit side and on the credit side, and vouchers with a row that has no account number.
+
+        Preconditions:
+
+        - The **Company** uses the standard SKR03 or SKR04, and the account functions are not changed in DATEV.
+        - The account numbers in ERPNext are equal to the account numbers in DATEV.
+        - The **Company** pays VAT on invoiced amounts ("Soll-Versteuerung").
+
+        Only the gross rows use the automatic function of DATEV. For rows with "40" and rows against the temporary against account, DATEV gets the amounts as posted, as in the default mode. Ask your tax consultant if the VAT return in DATEV needs more information for these rows.
+
+        We recommend a test import together with your tax consultant before you use this setting for real data.
+
 > [!IMPORTANT]
-> ERPNext does not have automatic VAT deduction ("Automatikkonten") on the GL Entry level. By using the default against account "9090", the automation is disabled.
-> 
-> If you use a different against account, please ensure to only book to non-automatic accounts in ERPNext. Otherwise, the VAT deduction will be incorrect.
+> ERPNext does not have automatic VAT deduction ("Automatikkonten") on the GL Entry level. In the default mode (_Export Against Accounts_ is off), all rows are exported against the temporary against account. With the default against account "9090", the automation is disabled.
+>
+> If you use a different against account in the default mode, please ensure to only book to non-automatic accounts in ERPNext. Otherwise, the VAT deduction will be incorrect.
 
 > [!IMPORTANT]
 > The DATEV CSV export only includes **GL Entries** with `is_cancelled = 0`.
