@@ -265,6 +265,7 @@ class TestBookings(TestCase):
 		return {
 			**make_booking(debit or credit, "9999", account=account),
 			"Beleginfo - Art 1": "Journal Entry",
+			"Beleginfo - Inhalt 1": "JV-0001",
 			"Beleginfo - Art 2": "",
 			"Beleginfo - Inhalt 2": "",
 			"Beleginfo - Art 3": "Customer" if party else "",
@@ -318,6 +319,7 @@ class TestBookings(TestCase):
 			"Basis-Umsatz": None,
 			"WKZ Basis-Umsatz": "",
 			"Beleginfo - Art 1": "Journal Entry",
+			"Beleginfo - Inhalt 1": "JV-0001",
 			"_debit": 5.95,
 			"_credit": 0,
 			"_is_opening": 0,
@@ -746,6 +748,9 @@ class TestDatevExportMode(TestCase):
 
 		row = self.get_rows(si.name)[0]
 		self.assertEqual(row["Beleginfo - Inhalt 1"], si.name)
+		# the receivable row refers to the invoice itself, which is already in Beleginfo 1
+		self.assertFalse(row["Beleginfo - Art 2"])
+		self.assertFalse(row["Beleginfo - Inhalt 2"])
 		self.assertEqual(row["Beleginfo - Inhalt 3"], self.customer.name)
 		self.assertEqual(row["Fälligkeit"], getdate(si.due_date))
 		self.assertTrue(set(row).issubset({*Transactions.COLUMNS, "currency"}))
@@ -922,6 +927,11 @@ class TestDatevExportMode(TestCase):
 			[(19, "H", "3806", "9999", ""), (100, "H", "4400", "9999", ""), (119, "S", "10500", "9999", "")],
 		)
 
+		# the number is the account, so Beleginfo 4 does not repeat it
+		for row in self.get_rows(si.name):
+			self.assertFalse(row["Beleginfo - Art 4"])
+			self.assertFalse(row["Beleginfo - Inhalt 4"])
+
 	def test_debtor_number_only_on_account_of_party(self):
 		"""A payment on another receivable account, here an advance account, keeps its account."""
 		self.set_debtor_number("10500")
@@ -988,6 +998,10 @@ class TestDatevExportMode(TestCase):
 		self.set_settings(debtor_creditor_number_as_account=1, export_against_accounts=1)
 
 		self.assertEqual(self.get_bookings(si.name), [(119, "S", "10500", "4400", "")])
+
+		row = self.get_rows(si.name)[0]
+		self.assertFalse(row["Beleginfo - Art 4"])
+		self.assertFalse(row["Beleginfo - Inhalt 4"])
 
 	def test_against_accounts_need_skr(self):
 		settings = frappe.get_doc("DATEV Settings", self.company.name)

@@ -258,7 +258,18 @@ def get_transactions(filters):
 		for column in HELPER_COLUMNS:
 			row.pop(column, None)
 
+		if settings.debtor_creditor_number_as_account:
+			remove_exported_debtor_creditor_number(row)
+
 	return sorted(transactions, key=lambda row: row["Belegdatum"])
+
+
+def remove_exported_debtor_creditor_number(row):
+	"""Clear Beleginfo 4 if the debtor or creditor number is already the Konto or Gegenkonto."""
+	number = row["Beleginfo - Inhalt 4"]
+	if number and number in (row["Konto"], row["Gegenkonto (ohne BU-Schlüssel)"]):
+		row["Beleginfo - Art 4"] = None
+		row["Beleginfo - Inhalt 4"] = None
 
 
 def get_skr(chart_of_accounts):
@@ -371,6 +382,14 @@ def get_bookings(rows):
 		booking["Konto"] = account_row["Konto"]
 		booking["Soll/Haben-Kennzeichen"] = "S" if account_is_debit else "H"
 		inherit_party_columns(booking, account_rows)
+		refers_to_itself = (booking["Beleginfo - Art 2"], booking["Beleginfo - Inhalt 2"]) == (
+			booking["Beleginfo - Art 1"],
+			booking["Beleginfo - Inhalt 1"],
+		)
+		if refers_to_itself:
+			# for example an invoice: the row of the party refers to the invoice itself
+			booking["Beleginfo - Art 2"] = None
+			booking["Beleginfo - Inhalt 2"] = None
 
 	return bookings
 
