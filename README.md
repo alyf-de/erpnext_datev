@@ -57,7 +57,7 @@ Integration between [ERPNext](https://github.com/frappe/erpnext) and DATEV.
 
         The tax row is then exported as posted. Rows without an automatic account never get a "BU-Schlüssel".
 
-        These vouchers are exported as in the default mode, against the temporary against account: opening entries, **Period Closing Vouchers**, vouchers with more than one account on each side, vouchers with the same account on the debit side and on the credit side, and vouchers with a row that has no account number.
+        These vouchers are exported as in the default mode, against the temporary against account: opening entries, **Period Closing Vouchers**, vouchers with more than one account on each side, vouchers with the same account on the debit side and on the credit side, vouchers where the rows of the "Konto" belong to different parties, and vouchers with a row that has no account number.
 
         Preconditions:
 

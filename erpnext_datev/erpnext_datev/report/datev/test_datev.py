@@ -261,6 +261,50 @@ class TestAutomaticAccounts(TestCase):
 
 
 class TestBookings(TestCase):
+	def make_row(self, account, debit=0, credit=0, party=""):
+		return {
+			**make_booking(debit or credit, "9999", account=account),
+			"Beleginfo - Art 1": "Journal Entry",
+			"Beleginfo - Art 2": "",
+			"Beleginfo - Inhalt 2": "",
+			"Beleginfo - Art 3": "Customer" if party else "",
+			"Beleginfo - Inhalt 3": party,
+			"Beleginfo - Art 4": "",
+			"Beleginfo - Inhalt 4": "",
+			"_debit": debit,
+			"_credit": credit,
+			"_is_opening": 0,
+		}
+
+	def test_rows_of_different_parties_stay_unchanged(self):
+		"""The rows of the only account of one side hold the parties. They must not get lost."""
+		rows = [
+			self.make_row("1200", credit=50, party="Customer A"),
+			self.make_row("1200", credit=50, party="Customer B"),
+			self.make_row("1800", debit=98),
+			self.make_row("6855", debit=2),
+		]
+
+		self.assertIsNone(get_bookings(rows))
+
+	def test_rows_of_one_party_give_their_party_to_the_bookings(self):
+		rows = [
+			self.make_row("1200", credit=50, party="Customer A"),
+			self.make_row("1200", credit=50, party="Customer A"),
+			self.make_row("1800", debit=98),
+			self.make_row("6855", debit=2),
+		]
+
+		bookings = get_bookings(rows)
+
+		self.assertEqual(
+			[booking["Gegenkonto (ohne BU-Schlüssel)"] for booking in bookings], ["1800", "6855"]
+		)
+		for booking in bookings:
+			self.assertEqual(booking["Konto"], "1200")
+			self.assertEqual(booking["Beleginfo - Art 3"], "Customer")
+			self.assertEqual(booking["Beleginfo - Inhalt 3"], "Customer A")
+
 	def test_exchange_gain_is_exported_in_company_currency(self):
 		"""
 		GL shape of the Journal Entry "Exchange Gain Or Loss": the row of the party account has

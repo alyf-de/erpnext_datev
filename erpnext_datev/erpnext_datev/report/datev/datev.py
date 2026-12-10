@@ -350,6 +350,11 @@ def get_bookings(rows):
 
 	account_rows, bookings = (debit_rows, credit_rows) if account_is_debit else (credit_rows, debit_rows)
 	account_row = account_rows[0]
+	parties = {(row["Beleginfo - Art 3"], row["Beleginfo - Inhalt 3"]) for row in account_rows}
+	if len(parties) > 1:
+		# The bookings cannot show which amount belongs to which party.
+		return None
+
 	account_has_foreign_currency = any(row["WKZ Umsatz"] for row in account_rows)
 	for booking in bookings:
 		if booking["WKZ Umsatz"] and not account_has_foreign_currency:
@@ -365,24 +370,28 @@ def get_bookings(rows):
 		booking["Gegenkonto (ohne BU-Schlüssel)"] = booking["Konto"]
 		booking["Konto"] = account_row["Konto"]
 		booking["Soll/Haben-Kennzeichen"] = "S" if account_is_debit else "H"
-		if len(account_rows) == 1:
-			inherit_party_columns(booking, account_row)
+		inherit_party_columns(booking, account_rows)
 
 	return bookings
 
 
-def inherit_party_columns(booking, account_row):
-	"""Fill the empty party columns of the booking from the only row of its Konto."""
+def inherit_party_columns(booking, account_rows):
+	"""Fill the empty party columns of the booking with the values that all rows of its Konto share."""
+	account_row = account_rows[0]
+
+	def is_shared(column):
+		return all(row.get(column) == account_row.get(column) for row in account_rows)
+
 	for i in (2, 3, 4):
 		art = f"Beleginfo - Art {i}"
 		inhalt = f"Beleginfo - Inhalt {i}"
-		if not booking[art] and not booking[inhalt]:
+		if not booking[art] and not booking[inhalt] and is_shared(art) and is_shared(inhalt):
 			booking[art] = account_row[art]
 			booking[inhalt] = account_row[inhalt]
 
 	# "EU-Mitgliedstaat u. USt-IdNr." exists for Sales Invoices only
 	for column in ("Fälligkeit", "EU-Mitgliedstaat u. USt-IdNr."):
-		if account_row.get(column) and not booking.get(column):
+		if account_row.get(column) and not booking.get(column) and is_shared(column):
 			booking[column] = account_row[column]
 
 
