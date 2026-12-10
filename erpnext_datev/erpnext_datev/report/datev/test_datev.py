@@ -780,6 +780,7 @@ class TestDatevExportMode(TestCase):
 
 		self.assertEqual(self.get_bookings(si.name), [(99.99, "S", "10001", "4400", "")])
 
+	@change_settings("Selling Settings", allow_multiple_items=1)
 	def test_two_tax_rates(self):
 		si = self.make_sales_invoice(
 			[("4400", 100), ("4300", 100)],
