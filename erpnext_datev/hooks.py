@@ -103,6 +103,12 @@ doc_events = {
 	"*": {
 		"on_submit": "erpnext_datev.erpnext_datev.doctype.datev_unternehmen_online_settings.datev_unternehmen_online_settings.send",
 	},
+	"Account": {
+		"before_insert": "erpnext_datev.utils.automatic_account_defaults.set_defaults_of_new_account",
+	},
+	"Company": {
+		"on_update": "erpnext_datev.utils.automatic_account_defaults.set_defaults_of_new_chart",
+	},
 }
 
 # Scheduled Tasks

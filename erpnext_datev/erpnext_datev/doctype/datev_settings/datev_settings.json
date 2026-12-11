@@ -14,10 +14,14 @@
   "consultant",
   "section_break_4",
   "account_number_length",
+  "skr",
   "column_break_6",
   "temporary_against_account_number",
   "opening_against_account_number",
-  "exclude_due_date"
+  "exclude_due_date",
+  "export_mode_section",
+  "debtor_creditor_number_as_account",
+  "export_against_accounts"
  ],
  "fields": [
   {
@@ -93,11 +97,38 @@
    "fieldname": "exclude_due_date",
    "fieldtype": "Check",
    "label": "Exclude Due Date"
+  },
+  {
+   "fieldname": "export_mode_section",
+   "fieldtype": "Section Break",
+   "label": "Export Mode"
+  },
+  {
+   "default": "0",
+   "description": "Export the debtor or creditor number of the party as account on receivable and payable rows.",
+   "fieldname": "debtor_creditor_number_as_account",
+   "fieldtype": "Check",
+   "label": "Debtor/Creditor Number as Account"
+  },
+  {
+   "default": "0",
+   "description": "Export the real against account of each row where the voucher allows it, and use the DATEV automatic accounts that are configured in the Accounts. Vouchers that do not fit are exported against the temporary against account.",
+   "fieldname": "export_against_accounts",
+   "fieldtype": "Check",
+   "label": "Export Against Accounts"
+  },
+  {
+   "description": "The two digits of the DATEV standard chart of accounts, for example \"03\" or \"04\". The export writes this value to the file header. Keep this empty to use the chart of accounts of the Company.",
+   "fieldname": "skr",
+   "fieldtype": "Data",
+   "label": "SKR",
+   "length": 2
   }
  ],
  "grid_page_length": 50,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-02 13:57:00.149316",
+ "modified": "2026-12-11 17:54:24.749549",
  "modified_by": "Administrator",
  "module": "Erpnext Datev",
  "name": "DATEV Settings",
