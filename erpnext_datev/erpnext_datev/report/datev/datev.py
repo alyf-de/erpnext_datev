@@ -8,13 +8,11 @@ Provide a report and downloadable CSV according to the German DATEV format.
 """
 
 import json
-from datetime import date
 
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
 from frappe import _
 
-from erpnext_datev.utils.automatic_accounts import get_automatic_account
 from erpnext_datev.utils.datev_constants import (
 	AccountNames,
 	DebtorsCreditors,
@@ -226,11 +224,7 @@ def get_transactions(filters):
 	company = filters.get("company")
 	settings = frappe._dict()
 	if company:
-		setting_fields = [
-			"debtor_creditor_number_as_account",
-			"export_against_accounts",
-			"account_number_length",
-		]
+		setting_fields = ["debtor_creditor_number_as_account", "export_against_accounts"]
 		settings = frappe.db.get_value("DATEV Settings", company, setting_fields, as_dict=True) or settings
 
 	filters["debtor_creditor_number_as_account"] = settings.debtor_creditor_number_as_account or 0
@@ -250,9 +244,7 @@ def get_transactions(filters):
 		transactions.extend(run(params_method=get_generic_params, filters=filters))
 
 	if settings.export_against_accounts:
-		skr = get_skr(frappe.db.get_value("Company", company, "chart_of_accounts"))
-		if skr:
-			transactions = export_against_accounts(transactions, skr, settings.account_number_length)
+		transactions = export_against_accounts(transactions, get_automatic_accounts(company))
 
 	for row in transactions:
 		for column in HELPER_COLUMNS:
@@ -272,19 +264,34 @@ def remove_exported_debtor_creditor_number(row):
 		row["Beleginfo - Inhalt 4"] = None
 
 
-def get_skr(chart_of_accounts):
-	"""Return "03" or "04" for the standard charts of accounts, else an empty string."""
-	chart_of_accounts = chart_of_accounts or ""
-	if "SKR04" in chart_of_accounts:
-		return "04"
+def get_automatic_accounts(company):
+	"""
+	Return the DATEV automatic accounts of the Company as {account_number: (rate, tax_account_number)}.
 
-	if "SKR03" in chart_of_accounts:
-		return "03"
+	`rate` and `tax_account_number` are None if the Account does not have both a rate and a tax account.
+	"""
+	accounts = frappe.db.sql(
+		"""
+		SELECT acc.account_number, acc.datev_tax_rate, tax_acc.account_number
+		FROM `tabAccount` acc
+		LEFT JOIN `tabAccount` tax_acc ON tax_acc.name = acc.datev_tax_account
+		WHERE acc.company = %s
+		AND acc.is_group = 0
+		AND acc.datev_automatic_account = 1
+		AND acc.account_number != ''
+		""",
+		company,
+	)
 
-	return ""
+	automatic_accounts = {}
+	for account_number, rate, tax_account_number in accounts:
+		has_safe_rate = rate and tax_account_number
+		automatic_accounts[account_number] = (rate, tax_account_number) if has_safe_rate else (None, None)
+
+	return automatic_accounts
 
 
-def export_against_accounts(transactions, skr, account_number_length):
+def export_against_accounts(transactions, automatic_accounts):
 	"""
 	Replace the temporary against account by the real against account, per voucher.
 
@@ -306,7 +313,7 @@ def export_against_accounts(transactions, skr, account_number_length):
 		if bookings is None:
 			result.extend(rows)
 		else:
-			result.extend(apply_automatic_accounts(bookings, skr, account_number_length))
+			result.extend(apply_automatic_accounts(bookings, automatic_accounts))
 
 	return result
 
@@ -414,27 +421,24 @@ def inherit_party_columns(booking, account_rows):
 			booking[column] = account_row[column]
 
 
-def apply_automatic_accounts(bookings, skr, account_number_length):
+def apply_automatic_accounts(bookings, automatic_accounts):
 	"""
 	Handle the bookings of one voucher that touch a DATEV automatic account.
 
 	DATEV calculates the tax of such a booking itself. Either export the gross amount and drop the
 	tax booking, or set the BU-Schlüssel "40", which disables the automatic function for the row.
+
+	`automatic_accounts` is the result of `get_automatic_accounts`.
 	"""
-
-	def get_automatic(account_number):
-		return get_automatic_account(account_number, skr, account_number_length)
-
-	account_is_automatic = get_automatic(bookings[0]["Konto"]) is not None
+	account_is_automatic = bookings[0]["Konto"] in automatic_accounts
 	has_foreign_currency = any(booking["WKZ Umsatz"] for booking in bookings)
-	# The rate of the automatic accounts depends on the date. In 2020 it was reduced for six months.
-	has_current_rates = bookings[0]["Belegdatum"] >= date(2021, 1, 1)
 
 	gross_ids = set()
-	if not account_is_automatic and not has_foreign_currency and has_current_rates:
+	if not account_is_automatic and not has_foreign_currency:
 		net_bookings_by_tax_account = {}
 		for booking in bookings:
-			rate, tax_account = get_automatic(booking["Gegenkonto (ohne BU-Schlüssel)"]) or (None, None)
+			against_account = booking["Gegenkonto (ohne BU-Schlüssel)"]
+			rate, tax_account = automatic_accounts.get(against_account, (None, None))
 			if rate:
 				net_bookings_by_tax_account.setdefault((tax_account, rate), []).append(booking)
 
@@ -453,7 +457,7 @@ def apply_automatic_accounts(bookings, skr, account_number_length):
 		if id(booking) in gross_ids:
 			continue
 
-		if account_is_automatic or get_automatic(booking["Gegenkonto (ohne BU-Schlüssel)"]) is not None:
+		if account_is_automatic or booking["Gegenkonto (ohne BU-Schlüssel)"] in automatic_accounts:
 			booking["BU-Schlüssel"] = "40"
 
 	return bookings
@@ -463,19 +467,20 @@ def merge_tax(net_bookings, tax_bookings, rate):
 	"""
 	Add the posted tax to the net bookings, if DATEV will take exactly this tax out of the gross.
 
-	Returns False and changes nothing if not.
+	Returns False and changes nothing if not. `rate` is a percentage with up to two decimals.
 	"""
+	rate = round(rate * 100)
 	amount_column = "Umsatz (ohne Soll/Haben-Kz)"
 	nets = [to_cents(booking[amount_column]) for booking in net_bookings]
 	posted_tax = sum(to_cents(booking[amount_column]) for booking in tax_bookings)
 
-	taxes = [round_half_up(net * rate, 100) for net in nets]
+	taxes = [round_half_up(net * rate, 10000) for net in nets]
 	rounding_difference = posted_tax - sum(taxes)
 	largest = nets.index(max(nets))
 	taxes[largest] += rounding_difference
 
 	for net, tax in zip(nets, taxes, strict=True):
-		tax_by_datev = round_half_up((net + tax) * rate, 100 + rate)
+		tax_by_datev = round_half_up((net + tax) * rate, 10000 + rate)
 		if tax < 0 or tax_by_datev != tax:
 			return False
 
@@ -910,13 +915,11 @@ def download_datev_csv(filters: str | dict):
 	company_doc.check_permission()  # user should not be restricted from accessing the company
 
 	fiscal_year = get_fiscal_year(date=filters.get("from_date"), company=company)
-	coa = company_doc.chart_of_accounts
 	datev_settings = frappe.get_doc("DATEV Settings", company)
 
 	filters.update(
 		{
 			"fiscal_year_start": fiscal_year[1],
-			"skr": get_skr(coa),
 			"account_number_length": datev_settings.account_number_length,
 			"against_account": datev_settings.temporary_against_account_number,
 			"opening_account": datev_settings.opening_against_account_number

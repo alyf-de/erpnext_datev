@@ -22,6 +22,7 @@ from erpnext_datev.erpnext_datev.report.datev.datev import (
 	get_transactions,
 	translate_beleginfo_art,
 )
+from erpnext_datev.utils.automatic_account_defaults import apply_defaults
 from erpnext_datev.utils.datev_constants import (
 	AccountNames,
 	DebtorsCreditors,
@@ -30,7 +31,7 @@ from erpnext_datev.utils.datev_constants import (
 from erpnext_datev.utils.datev_csv import get_datev_csv, get_header
 
 
-def make_company(company_name, abbr):
+def make_company(company_name, abbr, chart_of_accounts="SKR04 mit Kontonummern"):
 	if not frappe.db.exists("Company", company_name):
 		company = frappe.get_doc(
 			{
@@ -40,7 +41,7 @@ def make_company(company_name, abbr):
 				"default_currency": "EUR",
 				"country": "Germany",
 				"create_chart_of_accounts_based_on": "Standard Template",
-				"chart_of_accounts": "SKR04 mit Kontonummern",
+				"chart_of_accounts": chart_of_accounts,
 			}
 		)
 		company.insert()
@@ -193,22 +194,31 @@ def make_service_item(item_code):
 	).insert()
 
 
-def make_booking(amount, against_account, account="10001", posting_date=date(2026, 1, 15)):
+def make_booking(amount, against_account, account="10001"):
 	return {
 		"Umsatz (ohne Soll/Haben-Kz)": amount,
 		"WKZ Umsatz": "",
 		"Konto": account,
 		"Gegenkonto (ohne BU-Schlüssel)": against_account,
 		"BU-Schlüssel": "",
-		"Belegdatum": posting_date,
+		"Belegdatum": date(2026, 1, 15),
 	}
 
 
+# As returned by `get_automatic_accounts`: {account number: (rate, number of the tax account)}
+AUTOMATIC_ACCOUNTS = {
+	"4400": (19.0, "3806"),
+	"4300": (7.0, "3801"),
+	"4310": (5.5, "3803"),
+	"4125": (None, None),
+}
+
+
 class TestAutomaticAccounts(TestCase):
-	"""Bookings of one voucher on SKR04, as (Umsatz, Gegenkonto, BU-Schlüssel)."""
+	"""Bookings of one voucher, as (Umsatz, Gegenkonto, BU-Schlüssel)."""
 
 	def apply(self, bookings):
-		bookings = apply_automatic_accounts(bookings, "04", 4)
+		bookings = apply_automatic_accounts(bookings, AUTOMATIC_ACCOUNTS)
 		return [
 			(row["Umsatz (ohne Soll/Haben-Kz)"], row["Gegenkonto (ohne BU-Schlüssel)"], row["BU-Schlüssel"])
 			for row in bookings
@@ -243,12 +253,27 @@ class TestAutomaticAccounts(TestCase):
 		bookings = [make_booking(100, "4400"), make_booking(50, "4200"), make_booking(28.5, "3806")]
 		self.assertEqual(self.apply(bookings), [(100, "4400", "40"), (50, "4200", ""), (28.5, "3806", "")])
 
-	def test_no_gross_during_the_reduced_rates_of_2020(self):
-		bookings = [
-			make_booking(100, "4400", posting_date=date(2020, 8, 15)),
-			make_booking(19, "3806", posting_date=date(2020, 8, 15)),
-		]
-		self.assertEqual(self.apply(bookings), [(100, "4400", "40"), (19, "3806", "")])
+	def test_no_gross_if_the_posted_rate_is_different(self):
+		# for example the reduced rate of 2020 on an account that is configured with 19 %
+		bookings = [make_booking(100, "4400"), make_booking(16, "3806")]
+		self.assertEqual(self.apply(bookings), [(100, "4400", "40"), (16, "3806", "")])
+
+	def test_rate_with_decimals(self):
+		bookings = [make_booking(100, "4310"), make_booking(5.5, "3803")]
+		self.assertEqual(self.apply(bookings), [(105.5, "4310", "")])
+
+		bookings = [make_booking(100, "4310"), make_booking(5, "3803")]
+		self.assertEqual(self.apply(bookings), [(100, "4310", "40"), (5, "3803", "")])
+
+	def test_automatic_account_without_rate(self):
+		bookings = [make_booking(100, "4125")]
+		self.assertEqual(self.apply(bookings), [(100, "4125", "40")])
+
+	def test_no_automatic_accounts(self):
+		bookings = [make_booking(100, "4400"), make_booking(19, "3806")]
+		bookings = apply_automatic_accounts(bookings, {})
+		self.assertEqual([row["BU-Schlüssel"] for row in bookings], ["", ""])
+		self.assertEqual([row["Umsatz (ohne Soll/Haben-Kz)"] for row in bookings], [100, 19])
 
 	def test_automatic_account_as_account(self):
 		bookings = [make_booking(60, "1800", account="4400"), make_booking(40, "1600", account="4400")]
@@ -604,6 +629,8 @@ class TestDatevExportMode(TestCase):
 		make_datev_settings(self.company)
 		make_service_item(SERVICE_ITEM)
 		setup_fiscal_year()
+		# The tests commit their data. Start with the standard automatic accounts.
+		apply_defaults(self.company.name)
 		self.filters = {
 			"company": self.company.name,
 			"from_date": today(),
@@ -620,6 +647,13 @@ class TestDatevExportMode(TestCase):
 		party_account = self.customer.accounts[0].name
 		frappe.db.set_value("Party Account", party_account, "debtor_creditor_number", debtor_number)
 		self.addCleanup(frappe.db.set_value, "Party Account", party_account, "debtor_creditor_number", None)
+
+	def set_account_fields(self, account_number, **fields):
+		"""Set the DATEV fields of an Account and restore them after the test."""
+		account = self.get_account(account_number)
+		old_fields = frappe.db.get_value("Account", account, list(fields), as_dict=True)
+		frappe.db.set_value("Account", account, fields)
+		self.addCleanup(frappe.db.set_value, "Account", account, old_fields)
 
 	def get_account(self, account_number):
 		return frappe.db.get_value(
@@ -1003,10 +1037,52 @@ class TestDatevExportMode(TestCase):
 		self.assertFalse(row["Beleginfo - Art 4"])
 		self.assertFalse(row["Beleginfo - Inhalt 4"])
 
-	def test_against_accounts_need_skr(self):
-		settings = frappe.get_doc("DATEV Settings", self.company.name)
-		settings.export_against_accounts = 1
-		settings.validate()
+	def test_custom_automatic_account(self):
+		"""An account that the bundled table does not know can be an automatic account."""
+		si = self.make_sales_invoice([("4200", 100)], [self.get_tax_row("3806", rate=19)])
+		self.set_settings(export_against_accounts=1)
 
-		with patch("frappe.db.get_value", return_value="Standard"):
-			self.assertRaises(frappe.ValidationError, settings.validate)
+		self.set_account_fields("4200", datev_automatic_account=1, datev_tax_rate=0, datev_tax_account=None)
+		self.assertEqual(
+			self.get_bookings(si.name),
+			[(19, "S", "10001", "3806", ""), (100, "S", "10001", "4200", "40")],
+		)
+		self.assert_ledger_reproduced(si.name)
+
+		self.set_account_fields("4200", datev_tax_rate=19, datev_tax_account=self.get_account("3806"))
+		self.assertEqual(self.get_bookings(si.name), [(119, "S", "10001", "4200", "")])
+
+	def test_rate_without_tax_account(self):
+		si = self.make_sales_invoice([("4400", 100)], [self.get_tax_row("3806", rate=19)])
+		self.set_settings(export_against_accounts=1)
+		self.set_account_fields("4400", datev_tax_account=None)
+
+		self.assertEqual(
+			self.get_bookings(si.name),
+			[(19, "S", "10001", "3806", ""), (100, "S", "10001", "4400", "40")],
+		)
+
+	def test_unticked_account(self):
+		"""Without the tick, the export does not merge the tax and does not set "40"."""
+		si = self.make_sales_invoice([("4400", 100)], [self.get_tax_row("3806", rate=19)])
+		self.set_settings(export_against_accounts=1)
+		self.set_account_fields("4400", datev_automatic_account=0)
+
+		self.assertEqual(
+			self.get_bookings(si.name),
+			[(19, "S", "10001", "3806", ""), (100, "S", "10001", "4400", "")],
+		)
+		self.assert_ledger_reproduced(si.name)
+
+	def test_against_accounts_do_not_need_skr(self):
+		"""The mode works with every chart of accounts."""
+		si = self.make_sales_invoice([("4400", 100)], [self.get_tax_row("3806", rate=19)])
+		self.set_settings(export_against_accounts=1)
+		chart_of_accounts = self.company.chart_of_accounts
+		frappe.db.set_value("Company", self.company.name, "chart_of_accounts", "Standard")
+		self.addCleanup(
+			frappe.db.set_value, "Company", self.company.name, "chart_of_accounts", chart_of_accounts
+		)
+
+		frappe.get_doc("DATEV Settings", self.company.name).validate()
+		self.assertEqual(self.get_bookings(si.name), [(119, "S", "10001", "4400", "")])

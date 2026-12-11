@@ -49,6 +49,10 @@ msgstr ""
 msgid "Accounts User"
 msgstr ""
 
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.js:13
+msgid "Apply Standard Automatic Accounts"
+msgstr ""
+
 #. Label of a Check field in DocType 'DATEV Voucher Config'
 #: erpnext_datev/erpnext_datev/doctype/datev_voucher_config/datev_voucher_config.json:57
 msgid "Attach Files"
@@ -57,6 +61,11 @@ msgstr ""
 #. Label of a Check field in DocType 'DATEV Voucher Config'
 #: erpnext_datev/erpnext_datev/doctype/datev_voucher_config/datev_voucher_config.json:48
 msgid "Attach Print"
+msgstr ""
+
+#. Label of the datev_automatic_account (Check) custom field in DocType 'Account'
+#: erpnext_datev/install.py:33
+msgid "Automatic Account"
 msgstr ""
 
 #: erpnext_datev/erpnext_datev/report/datev/datev.js:55
@@ -87,9 +96,21 @@ msgstr ""
 msgid "Consultant ID"
 msgstr ""
 
+#: erpnext_datev/erpnext_datev/report/datev/datev.py:228
+#, python-brace-format
+msgid "Dates {} and {} are not in the same fiscal year."
+msgstr ""
+
 #. Name of a report
 #: erpnext_datev/erpnext_datev/report/datev/datev.json:19
+#: erpnext_datev/install.py:26
 msgid "DATEV"
+msgstr ""
+
+#. Description of the 'Automatic Account' (Check) custom field in DocType
+#. 'Account'
+#: erpnext_datev/install.py:36
+msgid "DATEV calculates the tax of each booking on this account. The DATEV export with against accounts uses this information."
 msgstr ""
 
 #. Name of a DocType
@@ -117,9 +138,9 @@ msgstr ""
 msgid "DATEV Voucher Config"
 msgstr ""
 
-#: erpnext_datev/erpnext_datev/report/datev/datev.py:228
-#, python-brace-format
-msgid "Dates {} and {} are not in the same fiscal year."
+#. Label of the debtor_creditor_number (Data) custom field in DocType 'Party Account'
+#: erpnext_datev/install.py:17
+msgid "Debtor/Creditor Number"
 msgstr ""
 
 #. Label of the debtor_creditor_number_as_account (Check) field in DocType
@@ -137,13 +158,13 @@ msgstr ""
 msgid "Download DATEV File"
 msgstr ""
 
-#: erpnext_datev/config/desktop.py:11
-msgid "ERPNext DATEV"
-msgstr ""
-
 #. Label of a Check field in DocType 'DATEV Unternehmen Online Settings'
 #: erpnext_datev/erpnext_datev/doctype/datev_unternehmen_online_settings/datev_unternehmen_online_settings.json:21
 msgid "Enabled"
+msgstr ""
+
+#: erpnext_datev/config/desktop.py:11
+msgid "ERPNext DATEV"
 msgstr ""
 
 #. Label of a Check field in DocType 'DATEV Settings'
@@ -155,10 +176,6 @@ msgstr ""
 #. Settings'
 #: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:117
 msgid "Export Against Accounts"
-msgstr ""
-
-#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.py:53
-msgid "Export Against Accounts requires a Company with the chart of accounts SKR03 or SKR04"
 msgstr ""
 
 #. Label of the export_mode_section (Section Break) field in DocType 'DATEV
@@ -176,7 +193,7 @@ msgstr ""
 #. Description of the 'Export Against Accounts' (Check) field in DocType 'DATEV
 #. Settings'
 #: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:114
-msgid "Export the real against account of each row where the voucher allows it, and use the DATEV automatic accounts of SKR03 and SKR04. Vouchers that do not fit are exported against the temporary against account."
+msgid "Export the real against account of each row where the voucher allows it, and use the DATEV automatic accounts that are configured in the Accounts. Vouchers that do not fit are exported against the temporary against account."
 msgstr ""
 
 #: erpnext_datev/erpnext_datev/doctype/datev_unternehmen_online_settings/datev_unternehmen_online_settings.py:79
@@ -239,10 +256,33 @@ msgstr ""
 msgid "Sender"
 msgstr ""
 
+#. Label of the skr (Data) field in DocType 'DATEV Settings'
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json
+msgid "SKR"
+msgstr ""
+
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.py:34
+msgid "SKR must have two digits"
+msgstr ""
+
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.py:60
+msgid "Standard automatic accounts are available only for the charts of accounts SKR03 and SKR04"
+msgstr ""
+
 #. Name of a role
 #: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:114
 #: erpnext_datev/erpnext_datev/doctype/datev_unternehmen_online_settings/datev_unternehmen_online_settings.json:68
 msgid "System Manager"
+msgstr ""
+
+#. Label of the datev_tax_account (Link) custom field in DocType 'Account'
+#: erpnext_datev/install.py:52
+msgid "Tax Account"
+msgstr ""
+
+#. Label of the datev_tax_rate (Percent) custom field in DocType 'Account'
+#: erpnext_datev/install.py:42
+msgid "Tax Rate"
 msgstr ""
 
 #. Label of a Data field in DocType 'DATEV Settings'
@@ -255,14 +295,38 @@ msgstr ""
 msgid "Temporary Against Account Number must be {0} digits long"
 msgstr ""
 
+#. Description of the 'Tax Account' (Link) custom field in DocType 'Account'
+#: erpnext_datev/install.py:58
+msgid "The account that DATEV posts the calculated tax to."
+msgstr ""
+
 #. Description of the 'Exclude Due Date' (Check) field in DocType 'DATEV
 #. Settings'
 #: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json:91
 msgid "The due date of an invoice may cause \"OPOS\" warnings during the import into DATEV."
 msgstr ""
 
+#. Description of the 'Tax Rate' (Percent) custom field in DocType 'Account'
+#: erpnext_datev/install.py:46
+msgid "The tax rate that DATEV uses for this account. If the rate is set, the DATEV export can merge the net amount and the tax into one gross amount. Keep this empty if the rate is not fixed."
+msgstr ""
+
+#. Description of the 'SKR' (Data) field in DocType 'DATEV Settings'
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.json
+msgid "The two digits of the DATEV standard chart of accounts, for example \"03\" or \"04\". The export writes this value to the file header. Keep this empty to use the chart of accounts of the Company."
+msgstr ""
+
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.js:16
+msgid "This overwrites the DATEV fields of all accounts of this company that are automatic accounts in the standard SKR03 or SKR04. Continue?"
+msgstr ""
+
 #: erpnext_datev/erpnext_datev/report/datev/datev.js:22
 msgid "To Date"
+msgstr ""
+
+#: erpnext_datev/erpnext_datev/doctype/datev_settings/datev_settings.js:21
+#, python-brace-format
+msgid "Updated {0} accounts"
 msgstr ""
 
 #. Label of a Link field in DocType 'DATEV Voucher Config'
@@ -287,4 +351,3 @@ msgstr ""
 #, python-brace-format
 msgid "{} was not sent to DATEV because no attachments have been found."
 msgstr ""
-

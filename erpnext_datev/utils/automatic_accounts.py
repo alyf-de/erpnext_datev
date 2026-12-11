@@ -209,7 +209,7 @@ EARLIER_AUTOMATIC_ACCOUNTS = {
 
 def get_automatic_account(account_number, skr, account_number_length):
 	"""Return None if the account has no automatic function, else (rate, tax_account)."""
-	if not account_number or not account_number.isdecimal():
+	if skr not in AUTOMATIC_ACCOUNTS or not account_number or not account_number.isdecimal():
 		return None
 
 	# A debtor or creditor number is one digit longer and is never automatic.

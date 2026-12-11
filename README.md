@@ -45,23 +45,44 @@ Integration between [ERPNext](https://github.com/frappe/erpnext) and DATEV.
 
         A row gets its real against account as "Gegenkonto" where the voucher allows it. A voucher fits if its debit side or its credit side has only one account. This account becomes "Konto", and each row of the other side becomes one row of the export. "Beleginfo 2" (the against voucher) stays empty if it is the voucher itself. Example: a **Sales Invoice** with "100.00" on account "4400" and "19.00" on account "3806" is exported as one row with "119.00", "Konto" = receivable account, "Gegenkonto" = "4400".
 
-        The export uses these DATEV automatic accounts ("Automatikkonten"): the accounts of the standard SKR03 and SKR04 with one fixed tax rate of 19 % or 7 %, for example "8400" and "8300" (SKR03) or "4400", "4300", "5400" and "5300" (SKR04). For a row on such an account, the export adds the posted tax to the amount and omits the tax row. It does this only if DATEV will calculate exactly the posted tax from the gross amount.
+        This setting works with every chart of accounts. The export reads the DATEV automatic accounts ("Automatikkonten") from the **Account** records of the **Company**. Each ledger **Account** has these fields in the section _DATEV_:
+
+        - _Automatic Account_ (`datev_automatic_account`): DATEV calculates the tax of each booking on this account.
+        - _Tax Rate_ (`datev_tax_rate`): the tax rate that DATEV uses for this account, for example "19". Keep it empty if the rate is not fixed (for example tax-free revenue, intra-community supply or acquisition, § 13b, cash discounts).
+        - _Tax Account_ (`datev_tax_account`): the **Account** that DATEV posts the calculated tax to.
+
+        You can change these fields at any time, for example when DATEV changes the function of an account for a new year, or when you add an account of your own. Make sure that they agree with the account functions in DATEV.
+
+        The _Tax Rate_ is one value for all posting dates. The export cannot know that DATEV used a different rate for the account in an earlier period, for example 16 % instead of 19 % from July to December 2020. Before you export such a period, make the _Tax Rate_ of these accounts empty. The export then writes the rows as posted, with the "BU-Schlüssel" "40". Set the _Tax Rate_ again after the export.
+
+        For a row on an automatic account with a _Tax Rate_ and a _Tax Account_, the export adds the posted tax to the amount and omits the tax row. It does this only if DATEV will calculate exactly the posted tax from the gross amount.
 
         The "BU-Schlüssel" "40" disables the automatic function of DATEV for one row. The export sets it on a row with an automatic account in these cases:
 
-        - The automatic account has no fixed rate of 19 % or 7 % (for example tax-free revenue, intra-community supply or acquisition, § 13b, cash discounts).
-        - The posted tax is different from the tax that DATEV will calculate, or the voucher has no tax row for the account.
+        - The automatic account has no _Tax Rate_ or no _Tax Account_.
+        - The posted tax is different from the tax that DATEV will calculate (for example because the rate was different on the posting date), or the voucher has no row on the _Tax Account_.
         - The voucher is in a foreign currency.
-        - The posting date is before 2021-01-01.
         - The automatic account is in the column "Konto", because it is the only account of its side.
 
         The tax row is then exported as posted. Rows without an automatic account never get a "BU-Schlüssel".
+
+        Defaults for SKR03 and SKR04:
+
+        - The app contains a table of the automatic accounts of the standard SKR03 and SKR04. In this table, only the accounts with one fixed tax rate of 19 % or 7 % have a _Tax Rate_ and a _Tax Account_, for example "8400" and "8300" (SKR03) or "4400", "4300", "5400" and "5300" (SKR04).
+        - The app writes these defaults to the **Account** records of each **Company** whose _Chart of Accounts_ is SKR03 or SKR04: when the app is installed or updated, when ERPNext creates the chart of accounts of a new **Company**, and when you create a new **Account**. A **Company** whose chart of accounts is a copy of the chart of an existing **Company** (for example each child **Company** of a group) uses the chart of that **Company**.
+        - The app does not overwrite your changes. It writes the defaults to existing **Account** records only one time, when the app is installed or updated to the version that adds these fields, and only if no **Account** of the **Company** is an automatic account. A later save of the **Company** does not write the defaults again.
+        - ERPNext copies a new **Account** of a parent **Company** to the child companies, with the DATEV fields. The copy gets the _Tax Account_ of its own **Company** with the same account number. If there is no such **Account**, the copy gets no _Tax Rate_ and no _Tax Account_.
+        - The button _Apply Standard Automatic Accounts_ in **DATEV Settings** writes the defaults again. It overwrites the three fields of each **Account** that the table knows. All other **Account** records stay unchanged.
+        - If the name of the _Chart of Accounts_ does not contain "SKR03" or "SKR04" (for example an imported chart), enter "03" or "04" in the field _SKR_ of the **DATEV Settings**. This value has priority over the _Chart of Accounts_. The export also writes it to the header of the file.
+        - The defaults use the _Account Number Length_ of the **DATEV Settings** (4 digits if there are no **DATEV Settings**). If you change the length, use the button.
+        - If the **Company** does not have the default _Tax Account_, the **Account** gets no _Tax Rate_. An individual sub-account, for example "440010" with 6 digits, is an automatic account without _Tax Rate_ by default.
+        - For all other charts of accounts there are no defaults. Fill the fields manually.
 
         These vouchers are exported as in the default mode, against the temporary against account: opening entries, **Period Closing Vouchers**, vouchers with more than one account on each side, vouchers with the same account on the debit side and on the credit side, vouchers where the rows of the "Konto" belong to different parties, and vouchers with a row that has no account number.
 
         Preconditions:
 
-        - The **Company** uses the standard SKR03 or SKR04, and the account functions are not changed in DATEV.
+        - The fields of the **Account** records agree with the account functions in DATEV.
         - The account numbers in ERPNext are equal to the account numbers in DATEV.
         - The **Company** pays VAT on invoiced amounts ("Soll-Versteuerung").
 
