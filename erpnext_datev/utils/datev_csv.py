@@ -7,6 +7,7 @@ import frappe
 import pandas as pd
 from frappe import _
 
+from .automatic_account_defaults import get_company_skr
 from .datev_constants import DataCategory
 
 
@@ -79,8 +80,7 @@ def get_header(filters, csv_class):
 	company = filters.get("company")
 	datev_settings = frappe.get_doc("DATEV Settings", {"client": company})
 	default_currency = frappe.get_value("Company", company, "default_currency")
-	coa = frappe.get_value("Company", company, "chart_of_accounts")
-	coa_short_code = "04" if "SKR04" in coa else ("03" if "SKR03" in coa else "")
+	coa_short_code = get_company_skr(company)
 
 	header = [
 		# DATEV format
